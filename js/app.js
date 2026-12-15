@@ -51,7 +51,7 @@
   };
 
   // Repo GitHub tempat data website disimpan (bisa diganti di Pengaturan)
-  var APP_VERSION = '20261215a'; // samakan dengan ?v= di index.html setiap rilis
+  var APP_VERSION = '20261215b'; // samakan dengan ?v= di index.html setiap rilis
   var DEFAULT_REPO = 'irzaarfrida/WAREHOUSE-JATIBARANG';
   var GH_BRANCH = 'main';
   var RECENT_MS = 15 * 60 * 1000;
@@ -1616,6 +1616,27 @@
           .catch(function (e) { toast('Gagal menyimpan: ' + e.message, true); throw e; })
           .then(function (x) { loading(false); return x; }, function (e) { loading(false); throw e; });
       },
+      // aktif / nonaktif material (berlaku untuk semua pengguna): nonaktif = tidak dihitung Kritis/Re-order & tidak dikirim ke Telegram
+      canSetOff: function () { return isOwner() && !isLihat(); },
+      saveOff: function (mats, off, allOn) {
+        var who = S.user.name, at = new Date().toISOString();
+        loading(allOn ? 'Mengaktifkan semua material…' : (off ? 'Menonaktifkan ' : 'Mengaktifkan ') + mats.length + ' material…');
+        return passMod().atomic('data/rop-off.js', 'MW_ROPO', 'Material nonaktif di Re-Order Point', function (cur) {
+          cur = cur && cur.m ? cur : { m: {} };
+          if (allOn) cur.m = {};
+          else mats.forEach(function (m) { if (off) cur.m[m] = { by: who, at: at }; else delete cur.m[m]; });
+          return cur;
+        }, (allOn ? 'Aktifkan semua material ROP' : (off ? 'Nonaktifkan ' : 'Aktifkan ') + (mats.length === 1 ? mats[0] : mats.length + ' material') + ' di ROP') + ' (' + who + ')')
+          .then(function (cur) {
+            S.ropOff = cur; S.ropOffVer = (S.ropOffVer || 0) + 1; try { Store.save('ropOff', cur); } catch (e) {}
+            refreshRopNav(); tgCheck(true);
+            toast(allOn ? 'Semua material aktif kembali' : (mats.length === 1 ? mats[0] : mats.length + ' material') + (off ? ' dinonaktifkan untuk semua pengguna' : ' diaktifkan kembali'));
+          })
+          .catch(function (e) { toast('Gagal menyimpan: ' + e.message, true); throw e; })
+          .then(function (x) { loading(false); return x; }, function (e) { loading(false); throw e; });
+      },
+      // tampil / sembunyi: tampilan per akun, disimpan di browser ini saja
+      viewKey: function () { return 'mwj:rop-hidden:' + ((S.user && S.user.name) || '').toLowerCase(); },
       saveBasis: function (cfg) {
         var c = { use: cfg.use, custom: cfg.custom, fm: cfg.fm, at: new Date().toISOString(), by: S.user.name };
         loading('Menyimpan basis perhitungan…');
@@ -2770,6 +2791,12 @@
       if (ra) { S.ropAdj = ra; Store.save('ropAdj', ra); }
     } catch (e) { /* belum ada penyesuaian */ }
     S.ropAdjVer = (S.ropAdjVer || 0) + 1;
+    try { S.ropOff = Store.load('ropOff') || null; } catch (e) { S.ropOff = null; }
+    try {
+      var ro = await passMod().readJSON('data/rop-off.js');
+      if (ro) { S.ropOff = ro; Store.save('ropOff', ro); }
+    } catch (e) { /* belum ada material nonaktif */ }
+    S.ropOffVer = (S.ropOffVer || 0) + 1;
     rebuild();
   }
   async function loadList(key, path, varName) {

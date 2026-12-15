@@ -961,6 +961,19 @@ body.ana-lock { overflow: hidden; }
 .rop-st.bad { background: var(--bad-soft); color: var(--bad); } .rop-st.warn { background: var(--warn-soft); color: var(--warn); }
 .rop-st.ok { background: var(--ok-soft); color: var(--ok); } .rop-st.info { background: var(--brand-soft); color: var(--brand); }
 .rop-st.sb { background: var(--bau-soft); color: var(--bau); }
+.rop-st.off { background: var(--surface-2); color: var(--ink-3, #8a93a3); box-shadow: inset 0 0 0 1px var(--line); }
+.rop-table tr.rop-off td { color: var(--ink-3, #8a93a3); }
+.rop-table tr.rop-picked td { background: var(--brand-soft); }
+.rop-table .rop-cb { width: 44px; text-align: center; cursor: default; }
+.rop-table .rop-cb input { width: 15px; height: 15px; cursor: pointer; vertical-align: middle; }
+.rop-sw { width: 32px; height: 18px; border-radius: 10px; background: var(--line); position: relative; cursor: pointer; display: inline-block; vertical-align: middle; transition: background .15s; }
+.rop-sw i { position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: left .15s; }
+.rop-sw.on { background: var(--ok); } .rop-sw.on i { left: 16px; } .rop-sw.ro { cursor: default; opacity: .75; }
+.rop-sw-lbl { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--ink-2); margin-left: 4px; }
+.rop-vf { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 10px 0 4px; font-size: 12px; }
+.rop-vf .spacer { flex: 1; }
+.rop-bulk { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0; padding: 7px 10px; border-radius: 10px; background: var(--brand-soft); color: var(--brand); font-size: 12.5px; }
+.rop-bulk .spacer { flex: 1; }
 .rop-pick { margin-bottom: 14px; }
 .rop-title { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; align-items: flex-start; }
 .rop-badges { display: flex; gap: 6px; flex-wrap: wrap; }

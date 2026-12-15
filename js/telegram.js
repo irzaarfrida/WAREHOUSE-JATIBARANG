@@ -170,7 +170,8 @@
         var list = watched(R, D), cur = {}; list.forEach(function (r) { cur[r.m] = r; });
         var isFirst = !D.init;
         var fresh = list.filter(function (r) { var s = D.sent[r.m]; return !s || s.st !== r.status; });
-        var gone = Object.keys(D.sent).filter(function (m) { return !cur[m]; });
+        var isOff = function (m) { return !!(R.byM[m] && R.byM[m].off); };
+        var gone = Object.keys(D.sent).filter(function (m) { return !cur[m] && !isOff(m); });
         var stamp = dataStamp(R), days = +D.opt.ulang || 0;
         var due = function (s, r) { return days > 0 && s && s.st === r.status && r.qtyOrder > 0 && s.ds && s.ds !== stamp && Date.now() - Date.parse(s.at) >= days * 864e5 - 36e5; };
         var remind = list.filter(function (r) { return due(D.sent[r.m], r); });
@@ -180,7 +181,7 @@
         await save(function (c) {
           wasFirst = !c.init;
           toSend = list.filter(function (r) { var s = c.sent[r.m]; return !s || s.st !== r.status; });
-          toPulih = Object.keys(c.sent).filter(function (m) { return !cur[m]; }).map(function (m) { return { m: m, d: c.sent[m].d, st: c.sent[m].st, r: R.byM[m] }; });
+          toPulih = Object.keys(c.sent).filter(function (m) { return !cur[m] && !isOff(m); }).map(function (m) { return { m: m, d: c.sent[m].d, st: c.sent[m].st, r: R.byM[m] }; });
           toPulih.forEach(function (x) { delete c.sent[x.m]; });
           toRemind = list.filter(function (r) { return due(c.sent[r.m], r); });
           toRemind.forEach(function (r) { var s = c.sent[r.m]; s.at = now(); s.ds = stamp; s.n = (s.n || 1) + 1; });

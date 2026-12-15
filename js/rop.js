@@ -255,6 +255,8 @@
       if (!isSB) { r.ss = cr.rSs; r.rop = cr.rRop; r.max = cr.rMax; r.avg = cr.rAvg; r.sd = cr.rSd; r.dt = cr.rDt; r.lt = cr.rLt; r.ltStock = cr.rLtStock; r.status = status; r.basis = cr.basisUsed; }
       r.sto = (status === 'KRITIS' || status === 'RE-ORDER') && Math.max(w201, w202) > 0;
       r.stoFromR = r.sto ? (w201 >= w202 ? P.p2 : P.p3) : '';
+      // material dinonaktifkan Owner: status asli tetap di rStatus (ditampilkan abu-abu), tidak dihitung & tidak dikirim ke Telegram
+      if (!isSB && input.off && input.off[m]) { r.off = true; if (/^(KRITIS|RE-ORDER|MENUNGGU PO)$/.test(r.status)) r.status = 'NONAKTIF'; r.sto = false; }
       var nt = r.notes && isSB ? r.notes : [];
       if (!isSB) {
         if (!ct) nt.push('Belum ada kontrak yang berlaku untuk ' + P.home + ' (supplier/OA dari PO terakhir, DT default)');
@@ -270,7 +272,7 @@
       if (!isSB) rutin.push(r);
       byM[m] = r;
     });
-    var ORD = { 'KRITIS': 1, 'RE-ORDER': 2, 'MENUNGGU PO': 3, 'AMAN': 4, '': 9 };
+    var ORD = { 'KRITIS': 1, 'RE-ORDER': 2, 'MENUNGGU PO': 3, 'AMAN': 4, 'NONAKTIF': 5, '': 9 };
     rutin.sort(function (a, b) { return (ORD[a.status] || 9) - (ORD[b.status] || 9) || a.m.localeCompare(b.m); });
     var ORD2 = { 'PERLU PENGADAAN': 1, 'BISA STO': 2, 'MENUNGGU PO': 3, 'CUKUP': 4, 'TIDAK DIPAKAI': 5 };
     sbl.sort(function (a, b) { return (ORD2[a.status] || 9) - (ORD2[b.status] || 9) || a.m.localeCompare(b.m); });
@@ -279,7 +281,7 @@
       P: P, cut: cut, year: Y, qNow: qNow, hasRkm: !!rkmRows, roll: roll, stat: stat, rutin: rutin, sb: sbl, byM: byM,
       sum: {
         kritis: cnt(rutin, 'KRITIS'), reorder: cnt(rutin, 'RE-ORDER'), menunggu: cnt(rutin, 'MENUNGGU PO'), aman: cnt(rutin, 'AMAN'),
-        nonFM: cnt(rutin, ''), sbPerlu: cnt(sbl, 'PERLU PENGADAAN'), sbSto: cnt(sbl, 'BISA STO'), sbMenunggu: cnt(sbl, 'MENUNGGU PO'), sbCukup: cnt(sbl, 'CUKUP'),
+        nonFM: cnt(rutin, ''), nonaktif: rutin.filter(function (x) { return x.off; }).length, offAlert: cnt(rutin, 'NONAKTIF'), sbPerlu: cnt(sbl, 'PERLU PENGADAAN'), sbSto: cnt(sbl, 'BISA STO'), sbMenunggu: cnt(sbl, 'MENUNGGU PO'), sbCukup: cnt(sbl, 'CUKUP'),
         sto: rutin.filter(function (x) { return x.sto; }).length + cnt(sbl, 'BISA STO'),
         valOrder: rutin.reduce(function (a, x) { return a + (x.status === 'KRITIS' || x.status === 'RE-ORDER' ? x.valOrder : 0); }, 0),
         valSB: sbl.reduce(function (a, x) { return a + (x.procVal || 0); }, 0)
@@ -322,12 +324,12 @@
     function rp(n) { return n == null ? '—' : 'Rp ' + nf0.format(Math.round(n)); }
     function fd(s) { if (!s) return '—'; var p = s.split('-'); return +p[2] + ' ' + BLN[+p[1] - 1] + ' ' + p[0]; }
     var cache = { key: null, R: null };
-    var ui = { tab: 'rutin', q: '', st: 'aktif', tier: '', limit: 200, sel: null, pq: '', pf: '' }; // pf (filter status) tidak ditampilkan lagi di Analisis Pergerakan Material
+    var ui = { tab: 'rutin', q: '', st: 'aktif', tier: '', limit: 200, sel: null, pq: '', pf: '', act: 'aktif', vw: 'show', pick: {} }; // pf (filter status) tidak ditampilkan lagi di Analisis Pergerakan Material
 
     function dataKey() { return S.idx ? [S.idx, S.ds && S.ds.oa && S.ds.oa.date].join('|') + (S.idx.builtAt || '') : ''; }
 
     function cfgB() { var c = S.ropBasis || {}; return { use: c.use || DEF_BASIS.use, custom: c.custom && c.custom.length ? c.custom : DEF_BASIS.custom, fm: c.fm || DEF_BASIS.fm }; }
-    function cfgKey() { var c = cfgB(); return c.use + '|' + c.custom.join(',') + '|' + c.fm + '|' + (S.ropAdjVer || 0); }
+    function cfgKey() { var c = cfgB(); return c.use + '|' + c.custom.join(',') + '|' + c.fm + '|' + (S.ropAdjVer || 0) + '|' + (S.ropOffVer || 0); }
     // seri pengeluaran bersih per material dari detail ZMB51 untuk daftar movement type tertentu
     var detPending = false;
     function detData() {
@@ -408,7 +410,7 @@
       var cfg = cfgB(), det = detData(), giUse = gi, giFM = gi, bState = 'det';
       if (det) { giUse = seriesBy(det, basisMv(cfg), nk); giFM = seriesBy(det, FMB[cfg.fm].mv, nk); }
       else bState = detPending && !noDet ? 'loading' : 'none';
-      var inp = { gi: giUse, giFM: giFM, cut: cut0, stock: stock, info: info, pos: pos, contract: contract, sb: master.sb || {}, res: resQ, rkm: rkmIn, adj: (S.ropAdj && S.ropAdj.m) || {} };
+      var inp = { gi: giUse, giFM: giFM, cut: cut0, stock: stock, info: info, pos: pos, contract: contract, sb: master.sb || {}, res: resQ, rkm: rkmIn, off: (S.ropOff && S.ropOff.m) || {}, adj: (S.ropAdj && S.ropAdj.m) || {} };
       var R = compute(inp, P);
       if (!R) return null;
       R.resList = resList; R.basis = { cfg: cfg, state: bState };
@@ -450,7 +452,15 @@
     }
 
     var STC = { 'KRITIS': 'bad', 'RE-ORDER': 'warn', 'MENUNGGU PO': 'info', 'AMAN': 'ok', 'STOK BERSAMA': 'sb', 'D&P · CHEMICAL · OCTG': 'sb', 'PERLU PENGADAAN': 'bad', 'BISA STO': 'warn', 'CUKUP': 'ok', 'TIDAK DIPAKAI': '' };
-    function badge(s) { return s ? '<span class="rop-st ' + (STC[s] || '') + '">' + esc(s) + '</span>' : '<span class="small muted">non-FM</span>'; }
+    function badge(s, off) { return s ? '<span class="rop-st ' + (off ? 'off' : (STC[s] || '')) + '"' + (off ? ' title="Nonaktif — tidak dihitung &amp; tidak dikirim ke Telegram"' : '') + '>' + esc(s) + '</span>' : '<span class="small muted">non-FM</span>'; }
+    // ---- tampil / sembunyi per akun (localStorage) ----
+    function hidGet() { try { return JSON.parse(localStorage.getItem(ctx.viewKey ? ctx.viewKey() : 'mwj:rop-hidden') || '{}') || {}; } catch (e) { return {}; } }
+    function hidSet(o) { try { localStorage.setItem(ctx.viewKey ? ctx.viewKey() : 'mwj:rop-hidden', JSON.stringify(o)); } catch (e) {} }
+    function canOff() { return !!(ctx.canSetOff && ctx.canSetOff()); }
+    function swHtml(r) {
+      var on = !r.off, can = canOff();
+      return '<span class="rop-sw' + (on ? ' on' : '') + (can ? '' : ' ro') + '" data-rop-off="' + esc(r.m) + '" role="switch" aria-checked="' + on + '" title="' + (can ? (on ? 'Aktif — klik untuk menonaktifkan' : 'Nonaktif — klik untuk mengaktifkan') : (on ? 'Aktif' : 'Nonaktif') + ' (hanya Owner yang bisa mengubah)') + '"><i></i></span>';
+    }
     function dateLine(R) {
       var sd = (S.idx && S.idx.homeDate) || (S.ds.stock && S.ds.stock.plants && S.ds.stock.plants[DEFAULT_P.home] && S.ds.stock.plants[DEFAULT_P.home].date) || (S.ds.stock && S.ds.stock.date), od = S.ds.oa && S.ds.oa.date, rd = S.ds.mb25 && S.ds.mb25.date;
       return 'Cut-off transaksi (MB51 terakhir): <b>' + fd(R.cut) + '</b> · Stok W202 per: <b>' + fd(sd) + '</b> · PO/ME3M per: <b>' + fd(od) + '</b> · Reservasi MB25 per: <b>' + (rd ? fd(rd) : 'belum ada (dianggap 0)') + '</b> · Tahun dashboard <b>' + R.year + '</b>';
@@ -475,7 +485,7 @@
         tile('bad', 'General – Kritis', s.kritis, 'rutin', 'KRITIS') + tile('warn', 'General – Re-order', s.reorder, 'rutin', 'RE-ORDER') +
         tile('info', 'General – Menunggu PO', s.menunggu, 'rutin', 'MENUNGGU PO') + tile('ok', 'General – Aman', s.aman, 'rutin', 'AMAN') +
         tile('bad', 'D&amp;P · Chemical · OCTG – Perlu pengadaan', s.sbPerlu, 'sb', 'PERLU PENGADAAN') + tile('warn', 'D&amp;P · Chemical · OCTG – Bisa STO', s.sbSto, 'sb', 'BISA STO') +
-        '</div><div class="small muted">Estimasi nilai order General Material (Kritis + Re-order): <b>' + rp(s.valOrder) + '</b> · Estimasi pengadaan D&amp;P · Chemical · OCTG: <b>' + rp(s.valSB) + '</b></div></div>';
+        '</div>' + (s.offAlert ? '<div class="small muted" style="margin-bottom:4px"><span class="rop-st off">NONAKTIF</span> ' + s.offAlert + ' material Kritis / Re-order / Menunggu PO dinonaktifkan — tidak dihitung &amp; tidak dikirim ke Telegram</div>' : '') + '<div class="small muted">Estimasi nilai order General Material (Kritis + Re-order): <b>' + rp(s.valOrder) + '</b> · Estimasi pengadaan D&amp;P · Chemical · OCTG: <b>' + rp(s.valSB) + '</b></div></div>';
       html += '<div class="card card-pad"><div class="toolbar rop-tools">' +
         '<div class="rop-seg"><button class="' + (ui.tab === 'rutin' ? 'on' : '') + '" data-rop-tab="rutin" data-rop-st="aktif">General Material</button><button class="' + (ui.tab === 'sb' ? 'on' : '') + '" data-rop-tab="sb" data-rop-st="aktif" title="Drilling &amp; Production, Chemical, OCTG — stok bersama Zona 7">D&amp;P · Chemical · OCTG</button></div>' +
         '<input class="input sm" id="ropQ" placeholder="Cari kode / deskripsi…" value="' + esc(ui.q) + '" style="flex:1;min-width:180px">' +
@@ -496,19 +506,39 @@
             return '<tr data-rop-m="' + esc(r.m) + '" class="click"><td>' + badge(r.status) + '</td><td class="mono">' + esc(r.m) + '</td><td>' + esc(r.d) + '</td><td>' + esc(r.group || '') + '</td><td class="num">' + q0(r.avail) + '</td><td class="num">' + q0(r.poOut) + '</td><td class="num">' + q0(r.w201) + '</td><td class="num">' + q0(r.w202) + '</td><td class="num">' + q1(r.ss) + '</td><td class="num">' + q0(r.rop) + '</td><td class="num">' + q0(r.max) + '</td><td class="num">' + (r.stoQty ? q0(r.stoQty) : '—') + '</td><td>' + esc(r.stoFrom || '') + '</td><td class="num">' + (r.procQty ? q0(r.procQty) : '—') + '</td><td class="num">' + (r.procVal ? nf0.format(Math.round(r.procVal)) : '—') + '</td><td class="mono">' + esc(r.oa || '—') + '</td><td>' + esc(r.vendor || '—') + '</td><td class="small">' + esc((r.notes || []).join('; ')) + '</td></tr>';
           }).join('') + '</tbody></table></div>';
       } else {
-        rows = R.rutin.filter(function (r) {
+        var HID = hidGet(), nHid = 0, nOff = 0;
+        var base = R.rutin.filter(function (r) {
             if (!match(r)) return false;
             if (ui.tier && r.tier !== ui.tier) return false;
+            var raw = r.rStatus || r.status;
             if (ui.st === 'semua') return true;
-            if (ui.st === 'aktif') return /KRITIS|RE-ORDER|MENUNGGU/.test(r.status);
-            return r.status === ui.st;
+            if (ui.st === 'aktif') return /KRITIS|RE-ORDER|MENUNGGU/.test(raw);
+            return raw === ui.st;
           });
-        html += '<div class="small muted" style="margin:6px 0">' + rows.length + ' material · urutan: Kritis, Re-order, Menunggu PO, Aman · klik baris untuk Analisis Pergerakan Material</div>' +
-          '<div class="table-wrap"><table class="grid rop-table"><thead><tr><th>Status</th><th>Kode Material</th><th>Deskripsi</th><th>Sat</th><th>Tier FM</th><th class="num">Stok Aktual</th><th class="num">Reservasi Open</th><th class="num">Stok Tersedia</th><th class="num">PO Outst.</th><th class="num">Tersedia + PO</th><th class="num">Safety Stock</th><th class="num">ROP / Min</th><th class="num">Max</th><th>Basis</th><th class="num">Qty To Be Order</th><th class="num">Est. Nilai (Rp)</th><th>Opsi STO</th><th class="num">W201</th><th class="num">W204</th><th class="num">Sisa RKM ' + R.year + '</th><th>No OA</th><th>Supplier</th><th class="num">DT (HK)</th><th class="num">Sisa Nilai Kontrak</th><th></th></tr></thead><tbody>' +
+        base.forEach(function (r) { if (HID[r.m]) nHid++; if (r.off) nOff++; });
+        rows = base.filter(function (r) {
+            if (ui.act === 'aktif' && r.off || ui.act === 'non' && !r.off) return false;
+            return ui.vw === 'hid' ? !!HID[r.m] : !HID[r.m];
+          });
+        var nPick = Object.keys(ui.pick).filter(function (k) { return ui.pick[k]; }).length;
+        var allOff = R.rutin.filter(function (r) { return r.off; }).length;
+        html += '<div class="rop-vf"><span class="muted">Status</span>' +
+          [['aktif', 'Aktif'], ['non', 'Nonaktif (' + nOff + ')'], ['all', 'Semua']].map(function (x) { return '<button class="chip-toggle' + (ui.act === x[0] ? ' on' : '') + '" data-rop-act="' + x[0] + '">' + x[1] + '</button>'; }).join('') +
+          '<span class="muted" style="margin-left:8px">Tampilan</span>' +
+          [['show', 'Ditampilkan'], ['hid', 'Disembunyikan (' + nHid + ')']].map(function (x) { return '<button class="chip-toggle' + (ui.vw === x[0] ? ' on' : '') + '" data-rop-vw="' + x[0] + '">' + x[1] + '</button>'; }).join('') +
+          '<span class="spacer"></span><button class="btn sm" data-rop-def="1" title="Status Aktif, tampilkan semua material (hapus semua yang disembunyikan), filter Kritis + Re-order + Menunggu PO">↺ Tampilan default</button>' +
+          (allOff && canOff() ? '<button class="btn sm" data-rop-allon="1" title="Aktifkan kembali semua material yang dinonaktifkan (berlaku untuk semua pengguna)">Aktifkan semua (' + allOff + ')</button>' : '') + '</div>' +
+          (nPick ? '<div class="rop-bulk"><b>' + nPick + ' dipilih</b><span class="spacer"></span>' +
+            '<button class="btn sm" data-rop-bulk="only" title="Sembunyikan semua material lain di tampilan ini">Tampilkan hanya ini</button>' +
+            (ui.vw === 'hid' ? '<button class="btn sm" data-rop-bulk="unhide">Tampilkan lagi</button>' : '<button class="btn sm" data-rop-bulk="hide">Sembunyikan</button>') +
+            (canOff() ? '<button class="btn sm" data-rop-bulk="on">Aktifkan</button><button class="btn sm" data-rop-bulk="off">Nonaktifkan</button>' : '') +
+            '<button class="btn sm" data-rop-bulk="clr" title="Batal pilih">✕</button></div>' : '') +
+          '<div class="small muted" style="margin:6px 0">' + rows.length + ' material · urutan: Kritis, Re-order, Menunggu PO, Aman · klik baris untuk Analisis Pergerakan Material' + (nHid && ui.vw === 'show' ? ' · ' + nHid + ' disembunyikan' : '') + '</div>' +
+          '<div class="table-wrap"><table class="grid rop-table"><thead><tr><th class="rop-cb"><input type="checkbox" data-rop-chkall="1" title="Pilih semua yang tampil"></th><th class="rop-cb">Aktif</th><th>Status</th><th>Kode Material</th><th>Deskripsi</th><th>Sat</th><th>Tier FM</th><th class="num">Stok Aktual</th><th class="num">Reservasi Open</th><th class="num">Stok Tersedia</th><th class="num">PO Outst.</th><th class="num">Tersedia + PO</th><th class="num">Safety Stock</th><th class="num">ROP / Min</th><th class="num">Max</th><th>Basis</th><th class="num">Qty To Be Order</th><th class="num">Est. Nilai (Rp)</th><th>Opsi STO</th><th class="num">W201</th><th class="num">W204</th><th class="num">Sisa RKM ' + R.year + '</th><th>No OA</th><th>Supplier</th><th class="num">DT (HK)</th><th class="num">Sisa Nilai Kontrak</th><th></th></tr></thead><tbody>' +
           rows.slice(0, ui.limit).map(function (r) {
             var inCart = ctx.inCart && ctx.inCart(r.m);
             var canOrder = (r.status === 'KRITIS' || r.status === 'RE-ORDER') && r.qtyOrder > 0;
-            return '<tr data-rop-m="' + esc(r.m) + '" class="click"><td>' + badge(r.rStatus || r.status) + (r.adj ? ' <span title="Perhitungan disesuaikan manual" style="color:var(--warn)">✎</span>' : '') + '</td><td class="mono">' + esc(r.m) + '</td><td>' + esc(r.d) + '</td><td>' + esc(r.u) + '</td><td>' + esc(r.tier || '—') + '</td><td class="num">' + q0(r.stock) + '</td><td class="num">' + (r.res ? q0(r.res) : '—') + '</td><td class="num">' + q0(r.avail) + '</td><td class="num">' + q0(r.poOut) + '</td><td class="num">' + q0(r.availPO) + '</td><td class="num">' + nf2.format(r.rSs) + '</td><td class="num"><b>' + q0(r.rRop) + '</b></td><td class="num">' + q0(r.rMax) + '</td><td class="small">' + r.basis + '</td><td class="num"><b>' + (r.qtyOrder ? q0(r.qtyOrder) : '—') + '</b></td><td class="num">' + (r.valOrder ? nf0.format(Math.round(r.valOrder)) : '—') + '</td><td>' + (r.sto ? '<span class="rop-st warn">BISA STO ' + esc(r.stoFromR) + '</span>' : '') + '</td><td class="num">' + (r.w201 ? q0(r.w201) : '—') + '</td><td class="num">' + (r.w202 ? q0(r.w202) : '—') + '</td><td class="num">' + (r.rkm > 0 ? q0(r.rkmSisa) : '—') + '</td><td class="mono">' + esc(r.oa || '—') + '</td><td class="small">' + esc(r.vendor || '—') + '</td><td class="num">' + r.rDt + '</td><td class="num">' + (r.sisa != null ? nf0.format(Math.round(r.sisa)) : '—') + '</td><td>' +
+            return '<tr data-rop-m="' + esc(r.m) + '" class="click' + (r.off ? ' rop-off' : '') + (ui.pick[r.m] ? ' rop-picked' : '') + '"><td class="rop-cb"><input type="checkbox" data-rop-chk="' + esc(r.m) + '"' + (ui.pick[r.m] ? ' checked' : '') + '></td><td class="rop-cb">' + swHtml(r) + '</td><td>' + badge(r.rStatus || r.status, r.off) + (r.adj ? ' <span title="Perhitungan disesuaikan manual" style="color:var(--warn)">✎</span>' : '') + '</td><td class="mono">' + esc(r.m) + '</td><td>' + esc(r.d) + '</td><td>' + esc(r.u) + '</td><td>' + esc(r.tier || '—') + '</td><td class="num">' + q0(r.stock) + '</td><td class="num">' + (r.res ? q0(r.res) : '—') + '</td><td class="num">' + q0(r.avail) + '</td><td class="num">' + q0(r.poOut) + '</td><td class="num">' + q0(r.availPO) + '</td><td class="num">' + nf2.format(r.rSs) + '</td><td class="num"><b>' + q0(r.rRop) + '</b></td><td class="num">' + q0(r.rMax) + '</td><td class="small">' + r.basis + '</td><td class="num"><b>' + (r.qtyOrder ? q0(r.qtyOrder) : '—') + '</b></td><td class="num">' + (r.valOrder ? nf0.format(Math.round(r.valOrder)) : '—') + '</td><td>' + (r.sto ? '<span class="rop-st warn">BISA STO ' + esc(r.stoFromR) + '</span>' : '') + '</td><td class="num">' + (r.w201 ? q0(r.w201) : '—') + '</td><td class="num">' + (r.w202 ? q0(r.w202) : '—') + '</td><td class="num">' + (r.rkm > 0 ? q0(r.rkmSisa) : '—') + '</td><td class="mono">' + esc(r.oa || '—') + '</td><td class="small">' + esc(r.vendor || '—') + '</td><td class="num">' + r.rDt + '</td><td class="num">' + (r.sisa != null ? nf0.format(Math.round(r.sisa)) : '—') + '</td><td>' +
               (canOrder && ctx.addOrder ? '<button class="btn sm' + (inCart ? '' : ' primary') + '" data-rop-order="' + esc(r.m) + '" data-qty="' + r.qtyOrder + '" title="Masukkan ke Call Order (RO) dengan qty to be order">' + (inCart ? '✓ Call Order' : '+ Call Order') + '</button>' : '') + '</td></tr>';
           }).join('') + '</tbody></table></div>';
       }
@@ -559,7 +589,7 @@
       var isSB = !!r.sb;
       var stName = isSB ? r.status : r.rStatus;
       html += '<div class="card card-pad"><div class="rop-title"><div><div class="mono small muted">' + esc(r.m) + '</div><h2 style="margin:2px 0">' + esc(r.d) + '</h2><div class="small muted">Satuan: ' + esc(r.u) + ' · Lead time ' + (isSB ? r.lt : r.rLt) + ' HK · Basis ' + r.basis + (R.basis.state === 'det' ? ' · <b>pemakaian dari ' + esc(vb ? BASIS[vb].short : basisShort(R.basis.cfg)) + '</b>' + (vb ? ' <span class="rop-st warn">tampilan saja</span>' : '') : '') + '</div></div><div class="rop-badges">' +
-        (isSB ? '<span class="rop-st sb">' + esc(r.group || 'D&P · CHEMICAL · OCTG') + '</span>' : '') + badge(stName) + (r.adj && !isSB ? '<span class="rop-st warn" title="Perhitungan material ini disesuaikan manual">✎ DISESUAIKAN</span>' : '') + (r.tier ? '<span class="rop-st info">' + r.tier + '</span>' : '<span class="rop-st">NON-FM</span>') + '</div></div>' +
+        (isSB ? '<span class="rop-st sb">' + esc(r.group || 'D&P · CHEMICAL · OCTG') + '</span>' : '') + badge(stName, r.off) + (!isSB ? '<span class="rop-sw-lbl" title="Material nonaktif tidak dihitung Kritis / Re-order dan tidak dikirim ke Telegram">' + swHtml(r) + ' ' + (r.off ? 'Nonaktif' : 'Aktif') + '</span>' : '') + (r.adj && !isSB ? '<span class="rop-st warn" title="Perhitungan material ini disesuaikan manual">✎ DISESUAIKAN</span>' : '') + (r.tier ? '<span class="rop-st info">' + r.tier + '</span>' : '<span class="rop-st">NON-FM</span>') + '</div></div>' +
         '<div class="rop-decision ' + (STC[stName] || '') + '">' + decision(r, R) + '</div>' +
         '<div class="rop-kpis">' +
         kpi('Stok tersedia', q0(r.avail), 'aktual ' + q0(r.stock) + ' − reservasi ' + q0(r.res)) +
@@ -725,7 +755,41 @@
       var ti = view.querySelector('#ropTier'); if (ti) ti.addEventListener('change', function () { ui.tier = ti.value; again(view); });
       var mo = view.querySelector('[data-rop-more]'); if (mo) mo.addEventListener('click', function () { ui.limit += 300; again(view); });
       view.querySelectorAll('[data-rop-order]').forEach(function (b) { b.addEventListener('click', function (e) { e.stopPropagation(); ctx.addOrder(b.getAttribute('data-rop-order'), +b.getAttribute('data-qty')); again(view); }); });
-      view.querySelectorAll('tr[data-rop-m]').forEach(function (tr) { tr.addEventListener('click', function () { location.hash = '#/rop-cek/' + encodeURIComponent(tr.getAttribute('data-rop-m')); }); });
+      view.querySelectorAll('tr[data-rop-m]').forEach(function (tr) { tr.addEventListener('click', function (e) { if (e.target.closest('.rop-cb')) return; location.hash = '#/rop-cek/' + encodeURIComponent(tr.getAttribute('data-rop-m')); }); });
+      bindVF(view, again);
+    }
+    // filter aktif/nonaktif, tampil/sembunyi, pilih beberapa
+    function bindVF(view, again) {
+      var visible = function () { return Array.prototype.map.call(view.querySelectorAll('[data-rop-chk]'), function (c) { return c.getAttribute('data-rop-chk'); }); };
+      var picked = function () { return Object.keys(ui.pick).filter(function (k) { return ui.pick[k]; }); };
+      view.querySelectorAll('[data-rop-act]').forEach(function (b) { b.addEventListener('click', function () { ui.act = b.getAttribute('data-rop-act'); ui.pick = {}; again(view); }); });
+      view.querySelectorAll('[data-rop-vw]').forEach(function (b) { b.addEventListener('click', function () { ui.vw = b.getAttribute('data-rop-vw'); ui.pick = {}; again(view); }); });
+      view.querySelectorAll('[data-rop-chk]').forEach(function (c) { c.addEventListener('change', function () { ui.pick[c.getAttribute('data-rop-chk')] = c.checked; again(view); }); });
+      var pa = view.querySelector('[data-rop-chkall]');
+      if (pa) { var vs = visible(); pa.checked = vs.length > 0 && vs.every(function (m) { return ui.pick[m]; }); pa.addEventListener('change', function () { visible().forEach(function (m) { ui.pick[m] = pa.checked; }); again(view); }); }
+      var df = view.querySelector('[data-rop-def]');
+      if (df) df.addEventListener('click', function () { hidSet({}); ui.act = 'aktif'; ui.vw = 'show'; ui.pick = {}; ui.st = 'aktif'; ui.tier = ''; ui.q = ''; ui.limit = 200; again(view); });
+      var ao = view.querySelector('[data-rop-allon]');
+      if (ao) ao.addEventListener('click', function () { if (!confirm('Aktifkan kembali semua material yang dinonaktifkan? Berlaku untuk semua pengguna; material Kritis / Re-order akan dihitung & dikirim ke Telegram lagi.')) return; ctx.saveOff([], false, true).then(function () { again(view); }, function () {}); });
+      view.querySelectorAll('[data-rop-off]').forEach(function (sw) {
+        sw.addEventListener('click', function (e) {
+          e.stopPropagation();
+          if (!canOff()) return;
+          var m = sw.getAttribute('data-rop-off'), turnOff = sw.classList.contains('on');
+          ctx.saveOff([m], turnOff).then(function () { again(view); }, function () {});
+        });
+      });
+      view.querySelectorAll('[data-rop-bulk]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          var a = b.getAttribute('data-rop-bulk'), ms = picked(), H = hidGet();
+          if (a === 'clr') { ui.pick = {}; again(view); return; }
+          if (!ms.length) return;
+          if (a === 'only') { visible().forEach(function (m) { if (ms.indexOf(m) < 0) H[m] = 1; }); ms.forEach(function (m) { delete H[m]; }); hidSet(H); ui.vw = 'show'; ui.pick = {}; again(view); return; }
+          if (a === 'hide') { ms.forEach(function (m) { H[m] = 1; }); hidSet(H); ui.pick = {}; again(view); return; }
+          if (a === 'unhide') { ms.forEach(function (m) { delete H[m]; }); hidSet(H); ui.pick = {}; again(view); return; }
+          if (a === 'on' || a === 'off') ctx.saveOff(ms, a === 'off').then(function () { ui.pick = {}; again(view); }, function () {});
+        });
+      });
     }
     // ---- pencarian material (gaya Cari Material) ----
     var SEARCH_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>';
@@ -925,7 +989,7 @@
       box.innerHTML = '<div class="card rop-results">' + (list.length ? list.slice(0, 60).map(function (x) {
         var st = x.sb ? x.status : x.rStatus;
         return '<div class="rop-res' + (x.m === ui.sel ? ' sel' : '') + '" data-rop-pick="' + esc(x.m) + '"><div class="rr-main"><span class="mono small muted">' + esc(x.m) + '</span><div class="rr-d">' + esc(x.d) + '</div></div>' +
-          '<div class="rr-meta">' + (x.sb ? '<span class="rop-st sb">' + esc(x.group || '') + '</span>' : '') + badge(st) +
+          '<div class="rr-meta">' + (x.sb ? '<span class="rop-st sb">' + esc(x.group || '') + '</span>' : '') + badge(st, x.off) + (x.off ? '<span class="small muted">nonaktif</span>' : '') +
           '<span class="small muted">Tersedia <b>' + q0(x.avail) + '</b> · ROP <b>' + q0(x.sb ? x.rop : x.rRop) + '</b> ' + esc(x.u || '') + '</span></div></div>';
       }).join('') + (list.length > 60 ? '<div class="small muted" style="padding:10px 14px">Menampilkan 60 dari ' + nf0.format(list.length) + ' — perjelas kata kunci.</div>' : '')
         : '<div class="muted" style="padding:16px">Tidak ada material yang cocok.</div>') + '</div>';
@@ -934,6 +998,12 @@
       });
     }
     function bindCek(view) {
+      view.querySelectorAll('[data-rop-off]').forEach(function (sw) {
+        sw.addEventListener('click', function (e) {
+          e.stopPropagation(); if (!canOff()) return;
+          ctx.saveOff([sw.getAttribute('data-rop-off')], sw.classList.contains('on')).then(function () { if (ctx.rerender) ctx.rerender(); }, function () {});
+        });
+      });
       var inp = view.querySelector('#ropPick');
       var rerender = debounce(function () { renderPick(view); }, 120);
       if (inp) {
