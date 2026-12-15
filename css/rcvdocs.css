@@ -1,0 +1,84 @@
+/* Dokumen penerimaan (SP3, Pakta, LHPB, BASTB) — tampilan A4 */
+.rd-page { width: 210mm; min-height: 297mm; padding: 14mm 15mm 16mm; margin: 0 auto 18px; background: #fff; color: #000; font-family: Arial, Helvetica, sans-serif; font-size: 10.5pt; line-height: 1.35; box-shadow: 0 2px 14px rgba(0,0,0,.18); position: relative; box-sizing: border-box; }
+.rd-page p { margin: 6px 0; }
+.rd-page b { font-weight: 700; }
+.rd-page .small { font-size: 8.5pt; }
+.rd-page .c { text-align: center; }
+.rd-page .mono { font-family: Arial, sans-serif; }
+.rd-head { display: flex; align-items: center; gap: 12px; border-bottom: 2px solid #000; padding-bottom: 8px; margin-bottom: 12px; }
+.rd-logo-l { height: 50px; } .rd-logo-r { height: 38px; }
+.rd-title { flex: 1; text-align: center; }
+.rd-title .t { font-weight: 700; font-size: 13pt; }
+.rd-title .s { font-weight: 700; font-size: 9pt; margin-top: 4px; }
+.rd-grid { width: 100%; border-collapse: collapse; margin: 8px 0; font-size: 8.5pt; }
+.rd-grid th, .rd-grid td { border: 1px solid #000; padding: 3px 5px; vertical-align: middle; }
+.rd-grid th { background: #d9d9d9; font-weight: 700; text-align: center; }
+.rd-lh td.hd { font-size: 6.5pt; font-weight: 700; padding: 1px 2px; }
+.rd-lh td.it { font-style: italic; padding: 1px 2px; }
+.rd-kv, .rd-kv2, .rd-kv3 { border-collapse: collapse; margin: 4px 0; }
+.rd-kv td, .rd-kv2 td, .rd-kv3 td { padding: 1px 4px; vertical-align: top; }
+.rd-kv td.k { width: 70px; } .rd-kv2 td.k { width: 150px; } .rd-kv3 td.k { width: 150px; padding-left: 36px; }
+.rd-bk td.k { width: 250px; padding-left: 0; }
+.rd-kv td.c, .rd-kv2 td.c, .rd-kv3 td.c { width: 10px; }
+.rd-dots { display: inline-block; border-bottom: 1px dotted #000; height: 1em; vertical-align: bottom; }
+.rd-sec { margin-top: 10px; }
+.rd-just { text-align: justify; margin-top: 14px !important; }
+.rd-sp3 hr { border: 0; border-top: 1px solid #000; margin: 10px 0; }
+.rd-pep-only { text-align: right; } .rd-pep-only img { height: 30px; }
+.rd-sp3-t { font-size: 15pt; font-weight: 400; margin: 6px 0 14px; }
+.rd-list { width: 100%; border-collapse: collapse; margin-left: 14px; }
+.rd-list td { padding: 1px 4px; } .rd-list td.dash { width: 24px; } .rd-list td.lb { width: 250px; } .rd-list td.tg { width: 62px; } .rd-list td.tv { width: 110px; }
+.rd-sp3-sign { margin-top: 30px; } .rd-sp3-sign .sp { height: 60px; }
+.rd-pakta h1 { font-size: 13pt; margin: 20px 0 14px; font-family: "Times New Roman", serif; }
+.rd-pakta { font-family: "Times New Roman", serif; font-size: 11.5pt; }
+.rd-pakta ol { margin: 4px 0 4px 18px; padding-left: 14px; text-align: justify; } .rd-pakta li { margin: 2px 0; }
+.rd-place { text-align: right; margin: 16px 80px 40px 0 !important; }
+.rd-pk-t { text-align: center; font-weight: 700; font-size: 8pt; font-family: Arial, sans-serif; margin-bottom: 4px; }
+.rd-pk { font-family: Arial, sans-serif; } .rd-pk td { height: 62px; }
+.rd-kes { border-collapse: collapse; margin: 6px 0; } .rd-kes td { padding: 2px 6px; }
+.rd-box { display: inline-block; width: 16px; height: 16px; border: 1px solid #000; text-align: center; line-height: 16px; font-size: 9pt; margin-right: 10px; vertical-align: middle; }
+.rd-sign2 { display: grid; grid-template-columns: 1fr 1fr; gap: 30px; margin: 18px 0 10px; padding: 0 20px; }
+.rd-sign2 .sp { height: 64px; }
+.rd-vbox { width: 18px; border: 1px solid #000; text-align: center; font-weight: 700; }
+.rd-bdoc { border-collapse: separate; border-spacing: 0 3px; margin: 0 0 8px 250px; width: calc(100% - 250px); }
+.rd-note { background: #808080; color: #fff; display: inline-block; padding: 0 6px; }
+.rd-foot { position: absolute; bottom: 8mm; left: 0; right: 0; text-align: center; font-size: 7.5pt; }
+@media print {
+  body.rd-printing > *:not(.rd-print) { display: none !important; }
+  body.rd-printing { background: #fff !important; }
+  .rd-print .rd-page { box-shadow: none; margin: 0; page-break-after: always; break-after: page; }
+  .rd-print .rd-page:last-child { page-break-after: auto; break-after: auto; }
+  @page { size: A4; margin: 0; }
+}
+.rd-print { display: none; }
+@media print { body.rd-printing .rd-print { display: block; } }
+
+/* ---------- halaman Penerimaan dari GR ---------- */
+.tg-types { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
+.tg-type { text-align: left; padding: 16px; border-radius: 14px; border: 2px solid var(--line); background: var(--surface); color: var(--ink); font: inherit; cursor: pointer; }
+.tg-type.on { border-color: var(--brand); background: var(--brand-soft); }
+.tg-type h3 { margin: 0 0 4px; font-size: 16px; } .tg-type p { margin: 0; font-size: 13px; color: var(--muted); }
+.tg-type .ic { display: inline-flex; width: 30px; height: 30px; border-radius: 9px; align-items: center; justify-content: center; background: var(--brand); color: #fff; font-weight: 800; font-size: 12px; margin-right: 8px; vertical-align: middle; }
+.tg-drop { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 34px 16px; border: 2px dashed var(--line); border-radius: 14px; cursor: pointer; text-align: center; }
+.tg-drop:hover { border-color: var(--brand); background: var(--brand-soft); }
+.tg-drop input { display: none; }
+.tg-grbox { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+.tg-grbox div { background: var(--surface-2); border-radius: 10px; padding: 8px 10px; } .tg-grbox .w2 { grid-column: span 2; }
+.tg-grbox span { display: block; font-size: 11.5px; color: var(--muted); font-weight: 700; } .tg-grbox b { font-size: 14px; overflow-wrap: anywhere; }
+.tg-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 14px; margin-top: 14px; }
+.tg-fg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.tg-f { display: flex; flex-direction: column; gap: 4px; } .tg-f.full { grid-column: 1 / -1; }
+.tg-f > span { font-size: 12px; font-weight: 700; color: var(--muted); display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.tg-f .input, .tg-f .select { width: 100%; }
+.tg-h { margin: 16px 0 6px; font-size: 14px; }
+.tg-ck { display: grid; gap: 6px; font-size: 13.5px; } .tg-ck label { display: flex; gap: 8px; align-items: flex-start; }
+.tg-row { display: flex; gap: 6px; align-items: center; } .tg-row .input { flex: 1; }
+.tg-sg { display: grid; grid-template-columns: 112px minmax(0, 1fr) minmax(0, 1.2fr) 58px; gap: 6px; align-items: center; margin-top: 6px; }
+.tg-sg .l { font-weight: 700; color: var(--muted); font-size: 12px; }
+.small.b { font-weight: 800; }
+.pill-s { font-size: 11.5px; padding: 2px 8px; border-radius: 9px; background: var(--brand-soft); color: var(--brand); font-weight: 700; white-space: nowrap; }
+.pill-s.g { background: var(--line-2); color: var(--ink-2); }
+.tg-dtabs { margin: 16px 0 10px; flex-wrap: wrap; gap: 8px; }
+.tg-docview { background: #e3e8ef; padding: 18px; border-radius: 14px; overflow-x: auto; }
+@media (max-width: 900px) { .tg-two { grid-template-columns: 1fr; } .tg-grbox { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 600px) { .tg-types, .tg-fg { grid-template-columns: 1fr; } .tg-sg { grid-template-columns: 1fr 1fr; } .tg-sg .l { grid-column: 1 / -1; } }

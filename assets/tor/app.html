@@ -1,0 +1,610 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dashboard TOR dan MP/P</title>
+<meta name="x" content="Dashboard persediaan material yang menghitung Inventory Turn Over Ratio (TOR) dan rasio Material Persediaan per Produksi (MP/P, USD per BOE) secara bulanan dan tahunan dengan jendela bergulir. Pengguna mengunggah Excel hasil SAP MC.9 dan file produksi BOE, rupiah dikonversi ke dolar memakai kurs tertinggi tiap bulan. Tampil seperti peta survei: grafik tren, kartu angka, dan tabel rincian.">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script>/* tema & XLSX dari website induk */try{var _t=parent.document.documentElement.getAttribute("data-theme");if(_t)document.documentElement.setAttribute("data-theme",_t);if(parent.XLSX)window.XLSX=parent.XLSX;}catch(e){}</script>
+<style>
+/* VOICE: lembar kerja analis material, tenang dan presisi, angka dulu.
+   IDEA: peta survei, tren TOR digambar seperti garis kontur.
+   PICTURE: grafik TOR bergulir dengan titik bulan terpilih.
+   COLOUR+TYPE: tanah #fbfbf2, tinta #13242e, kontur coklat #a8551b, laut #bfe3ee, rute magenta #d6127e; Overpass.
+   LAYOUT: pita kontrol, kartu angka, dua grafik, tabel tahunan, tabel bulanan, kurs. */
+:root{color-scheme:light dark;--bg:light-dark(#f3f5fa,#111f45);--ink:light-dark(#0e1530,#e9edf8);--mute:light-dark(#5a6382,#9aa6c6);--sea:light-dark(#eef1f8,#111f45);--brown:light-dark(#1f3fbf,#7d9bff);--mag:light-dark(#e0115f,#ff5c95);--line:light-dark(#dfe3ee,#22305a);--card:light-dark(#ffffff,#0d1836);--band:#0b1f4b}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}body{background:transparent;color:var(--ink);font:15px/1.55 'Plus Jakarta Sans',system-ui,sans-serif;overflow-x:clip}
+.band{padding:0 2px}main.band{padding-top:16px}
+.wrap{max-width:none;margin:0}
+h1{font-size:clamp(24px,3vw,34px);letter-spacing:-.02em;line-height:1.05;margin:0 0 6px;font-weight:800;text-wrap:balance}
+h2{font-size:21px;margin:0 0 10px;font-weight:800}
+.sub{color:var(--mute);margin:0;max-width:70ch}
+.top{background:var(--band);color:#fff;border-radius:14px;padding:20px 22px}.top .sub,.top .note{color:#c9d3ee}.top label{color:#dfe6f7}.top button.pri{background:var(--mag);border-color:var(--mag);color:#fff}.top button.sec{background:transparent;color:#fff;border-color:#5a6ea3}
+.ctl{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin-top:18px}
+.ctl label{display:flex;flex-direction:column;font-size:13px;font-weight:600;gap:4px}
+select,input,button{font:inherit;font-size:16px;min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:6px 10px}
+button{cursor:pointer;font-weight:600}
+button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+:focus-visible{outline:3px solid var(--mag);outline-offset:2px}
+.info{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--brown);border-radius:12px;padding:14px 18px;margin-bottom:16px}.info h2{font-size:18px;margin-bottom:4px}.info ol{margin:0;max-width:95ch}
+.alert{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;border-radius:12px;padding:12px 16px;margin-bottom:12px;border:1px solid;font-weight:600}.alert.warn{background:light-dark(#fdecea,#3a1717);border-color:#b3261e;color:light-dark(#7a1712,#ffb4ab)}.alert.good{background:light-dark(#e7f4ec,#12301f);border-color:#2e7d4f;color:light-dark(#1d5636,#a6dcb8)}.alert p{margin:0;flex:1 1 320px}.alert .btn{border:0;cursor:pointer;font:inherit;display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border-radius:8px;background:#b3261e;color:#fff;text-decoration:none;font-weight:700}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.k{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.k b{display:block;font-size:clamp(24px,2.6vw,34px);line-height:1.1;font-weight:800;white-space:nowrap}
+.k span{font-size:13px;color:var(--mute)}
+html.ro td input{pointer-events:none;border-color:transparent;background:transparent}
+.k.main{border-color:var(--mag)}.k.main b{color:var(--mag)}
+.grid2{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:16px;margin-top:16px}
+@media(max-width:860px){.grid2{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+.fig{position:relative;min-height:300px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.fig text{font:12px 'Plus Jakarta Sans',sans-serif;fill:var(--mute)}
+.empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--mute);text-align:center;padding:20px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th{font-size:12px;color:var(--mute);font-weight:600;vertical-align:bottom;white-space:normal}
+td:first-child,th:first-child{text-align:left}
+tr.sel td{background:color-mix(in srgb,var(--mag) 12%,transparent)}
+tbody tr{cursor:pointer}
+td input{min-height:34px;width:110px;text-align:right;padding:3px 6px;font-size:14px}
+pre,.scroll{overflow-x:auto}
+.tag{font-size:11px;padding:1px 6px;border-radius:9px;background:var(--sea);color:var(--ink)}
+.tag.rt{background:var(--mag);color:#fff}.tag.ov{background:var(--brown);color:#fff}
+.note{font-size:14px;color:var(--mute)}
+.sc{display:inline-block;min-width:22px;text-align:center;border-radius:6px;font-weight:800;color:#fff;padding:0 5px}
+details{margin-top:16px}summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}
+.simg{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:20px;align-items:start}@media(max-width:860px){.simg{grid-template-columns:minmax(0,1fr)}}
+.simout{background:var(--bg);border-radius:12px;padding:16px;border:1px solid var(--line)}.simout .big{font-size:clamp(34px,4vw,48px);font-weight:800;line-height:1}.ok{color:#2e7d4f}.bad{color:#b3261e}
+.meter{position:relative;height:12px;background:var(--line);border-radius:6px;margin:12px 0 4px}.meter i{position:absolute;inset:0 auto 0 0;border-radius:6px}.meter b{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--mag)}
+.modal{position:fixed;inset:0;background:rgb(0 0 0/.45);display:flex;align-items:flex-start;justify-content:center;padding:4vh 12px;z-index:9;overflow:auto}
+.modal[hidden]{display:none}
+.box.wbox{max-width:1000px}
+.steps{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:12px}
+.st{border:1px solid var(--line);border-radius:12px;background:var(--card);padding:14px 16px}
+.st>h3{display:flex;gap:10px;align-items:center;margin:0 0 8px;font-size:17px}
+.st>h3 i{font-style:normal;display:inline-grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--band);color:#fff;font-size:14px;flex:none}
+.st.done>h3 i{background:#2e7d4f}
+.st ol{margin:0;padding-left:20px}.st ol li{margin:3px 0}
+.kbd{display:inline-block;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:0 6px;font-size:13px;background:var(--bg);font-weight:600;white-space:nowrap}
+.drop{border:2px dashed var(--line);border-radius:10px;padding:14px;text-align:center;color:var(--mute);cursor:pointer}.drop.on{border-color:var(--mag);color:var(--ink)}
+.res{margin-top:10px}.res table{font-size:13px}
+.wrow{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin-top:8px}.wrow label{display:flex;flex-direction:column;font-size:13px;font-weight:600;gap:4px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}.seg button{border:0;border-radius:0;min-height:38px}.seg button[aria-pressed=true]{background:var(--band);color:#fff}
+.sumres{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:8px}.sumres div{background:var(--bg);border-radius:10px;padding:10px 12px}.sumres b{display:block;font-size:22px;font-weight:800}.sumres span{font-size:12px;color:var(--mute)}
+.box{background:var(--bg);color:var(--ink);border-radius:14px;max-width:760px;width:100%;padding:20px}
+.maps{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin:12px 0}
+.maps label{display:flex;flex-direction:column;font-size:13px;font-weight:600;gap:4px}
+.row{display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end;margin-top:14px}
+.msg{min-height:22px;font-size:14px;color:var(--brown)}
+ul.m{margin:6px 0;padding-left:20px}
+</style>
+</head>
+<body>
+<header class="band top"><div class="wrap">
+<h1 id="headline">TOR dan MP/P persediaan material</h1>
+<p class="sub" id="lede">Memuat data…</p>
+<div class="ctl">
+<label>Bulan dilihat<select id="selM"></select></label>
+<label>Jendela bergulir<select id="selW"><option value="13">13 bulan</option><option value="12">12 bulan</option></select></label>
+<label>Pengeluaran<select id="selF"><option value="0">Issued saja</option><option value="1">Issued + fuel</option></select></label>
+<label>Kurs berjalan (Rp/US$)<input id="live" type="number" inputmode="decimal" step="1"></label>
+<button class="pri ed" id="upWiz">Update data bulanan (MC.9 + produksi)</button>
+<button class="ed" id="upMc9" hidden>Unggah MC.9</button><button class="ed" id="upBoe" hidden>Unggah produksi BOE</button>
+<button class="sec ed" id="upTpl">Impor data awal (TOR.xlsx / JSON)</button>
+</div>
+<p class="note" id="liveNote" style="margin-top:8px"></p><p class="note" id="status" role="status"></p>
+</div></header>
+
+<main class="band"><div class="wrap">
+<div id="alerts"></div>
+<section class="info" aria-labelledby="infoT"><h2 id="infoT">Informasi: cara perhitungan kurs</h2>
+<ol class="m">
+<li>Semua nilai persediaan dari SAP (Rupiah) dikonversi ke US$ per bulan, dengan kurs bulan itu sendiri.</li>
+<li><b>Bulan yang sudah lewat</b>: memakai kurs Rp/US$ <b>tertinggi</b> dalam bulan tersebut (hari ketika Rupiah paling lemah). Sumber bawaan: kurs referensi harian ECB; bisa diganti per bulan di tabel "Kurs USD/IDR per bulan" di bawah, misalnya dengan JISDOR BI.</li>
+<li><b>Bulan berjalan</b> (<span id="curLab"></span>): memakai <b>kurs berjalan</b>. Saat dibuka, halaman mencoba mengambil kurs terkini (ECB via Frankfurter); bila gagal, isi manual di kolom "Kurs berjalan" di atas.</li>
+<li>Nilai US$ = nilai Rupiah ÷ kurs. Contoh: persediaan Rp 50,83 M di November 2026 ÷ Rp 18.395 = US$ 2,76 jt.</li>
+</ol></section>
+<div class="kpis" id="kpis"></div>
+<div class="grid2">
+<section class="panel"><h2>TOR bergulir per bulan</h2><div class="fig" id="figT"><svg id="svgT"></svg></div><p class="note">Klik titik untuk memilih bulan.</p></section>
+<section class="panel"><h2>MP/P bergulir per bulan (US$/BOE)</h2><div class="fig" id="figP"><svg id="svgP"></svg></div><p class="note">Rata-rata nilai persediaan (US$) dalam jendela dibagi total produksi BOE dalam jendela yang sama. Bila produksi baru tersedia sebagian (minimal separuh jendela), MP/P tampil sebagai <b>perkiraan</b> (batang transparan bergaris, tanda *): produksi bulan yang kosong diisi rata-rata bulan yang ada. <span id="dumNote" class="bad"></span></p></section>
+</div>
+
+<section class="panel" style="margin-top:16px" aria-labelledby="simT"><h2 id="simT">Simulasi MP/P terhadap baseline</h2>
+<p class="note" id="simSub"></p>
+<div class="simg">
+<div class="maps" style="margin:0">
+<label>Baseline MP/P (US$/BOE)<input id="sTarget" type="number" step="0.01" inputmode="decimal"></label>
+<label>Persediaan akhir bulan ini (Rp)<input id="sStock" type="number" inputmode="decimal"></label>
+<label>Produksi BOE bulan ini<input id="sBoe" type="number" inputmode="decimal"></label>
+<label>Ubah persediaan semua bulan di jendela (%)<input id="sPS" type="number" step="1" value="0"></label>
+<label>Ubah produksi semua bulan di jendela (%)<input id="sPB" type="number" step="1" value="0"></label>
+<label>&nbsp;<button id="sReset">Kembalikan ke data aktual</button></label>
+</div>
+<div class="simout" id="simOut" aria-live="polite"></div>
+</div></section>
+
+<section class="panel" style="margin-top:16px"><h2>Tahunan</h2>
+<p class="note">Nilai tahunan = posisi jendela bergulir yang berakhir di Desember (tahun berjalan: bulan terakhir yang ada datanya).</p>
+<div class="scroll"><table id="tblY"></table></div></section>
+
+<section class="panel" style="margin-top:16px"><h2>Rincian bulanan</h2>
+<p class="note">Klik baris untuk memilih bulan. Kolom BOE bisa diketik langsung. <button id="copy" style="min-height:36px;margin-left:6px">Salin tabel</button> <span id="copyMsg"></span></p>
+<div class="scroll"><table id="tblM"></table></div></section>
+
+<details class="panel"><summary>Kurs USD/IDR per bulan (tertinggi dalam bulan)</summary>
+<p class="note">Bawaan: kurs referensi harian ECB (via Frankfurter), diambil nilai tertinggi Rupiah per US$ dalam bulan itu. Ganti dengan JISDOR BI atau kurs internal bila perlu; kosongkan untuk kembali ke bawaan. Bulan berjalan selalu memakai kurs berjalan di atas.
+Sumber: <a href="https://www.bi.go.id/id/statistik/informasi-kurs/jisdor/default.aspx">JISDOR Bank Indonesia</a> · <a href="https://frankfurter.dev">Frankfurter (ECB)</a></p>
+<div class="scroll"><table id="tblR"></table></div></details>
+
+
+<details class="panel"><summary>Cara hitung dan format file</summary>
+<ul class="m">
+<li><b>TOR</b> = Σ pengeluaran (issued, Rupiah) dalam jendela ÷ rata-rata nilai persediaan akhir bulan (stock on hand, Rupiah) dalam jendela — sama dengan sheet <i>TOR TBN</i> (=SUM issued 13 bulan ÷ AVERAGE stock 13 bulan). Contoh November 2026 dengan jendela 13 bulan: Nov 2025 s.d. Nov 2026. <b>Pencapaian</b>: ≥ 1,25 → 4 · ≥ 1 → 3 · ≥ 0,85 → 2 · ≥ 0,5 → 1 · &lt; 0,5 → 0.</li>
+<li><b>MP/P</b> = rata-rata nilai persediaan akhir bulan (US$) dalam jendela ÷ total produksi BOE dalam jendela yang sama. Contoh November 2026: Nov 2025 s.d. Nov 2026, sama seperti TOR.</li>
+<li><b>Kurs</b>: tiap bulan dikonversi dengan kursnya sendiri. Bulan yang sudah lewat memakai kurs tertinggi (Rupiah paling lemah) dalam bulan itu; bulan berjalan memakai kurs berjalan.</li>
+<li><b>MC.9</b>: ekspor ke Excel dari SAP. Kolom dikenali otomatis (mis. Month/Period, ValStckVal/Valuated stock value, ValStckRecVal/Receipts value, ValStckIssVal/Usage value) dan bisa diatur manual. Baris per material/plant dijumlahkan per bulan. Jika file tidak punya kolom bulan, pilih bulannya saat unggah.</li>
+<li><b>Produksi BOE</b>: Excel dengan kolom bulan dan kolom BOE, atau satu angka total untuk bulan yang dipilih.</li>
+<li>Data tersimpan terenkripsi di website dan dipakai bersama semua pengguna. Tombol "Lihat material deadstock" membuka Cari Material dengan filter aging Deadstock.</li>
+</ul></details>
+</div></main>
+
+<div class="modal" id="wiz" hidden><div class="box wbox" role="dialog" aria-modal="true" aria-labelledby="wT">
+<h2 id="wT">Update data bulanan TOR &amp; MP/P</h2>
+<p class="note" style="margin:0">Dua file untuk bulan yang sama: <b>persediaan dari SAP (MC.9)</b> dan <b>produksi BOE</b>. Data bulan yang sama akan ditimpa, bulan lain tetap. File yang sama juga bisa langsung ditarik ke kotak <b>Upload Database</b>.</p>
+<ol class="steps">
+<li class="st" id="wS1"><h3><i>1</i>Tarik data persediaan di SAP — tcode <span class="kbd">MC.9</span></h3>
+<ol>
+<li>Buka tcode <span class="kbd">MC.9</span> (Material Analysis: Stock: Selection).</li>
+<li><b>Plant</b>: isi <span class="kbd">W202</span>. Storage Location, Material, MRP Controller dan Material Groupings dikosongkan.</li>
+<li><b>Period to Analyze → Month</b>: isi bulan yang mau diupdate, misalnya <span class="kbd" id="wEx">11.2026</span>. Kolom <i>to</i> dikosongkan (satu bulan saja).</li>
+<li><b>Valuation</b>: pilih <b>Standard</b>. Analysis Currency dan Exception dikosongkan, lalu <b>Execute</b> <span class="kbd">F8</span>.</li>
+<li>Di layar <b>Basic List</b>, klik ikon <b>Choose Key Figures</b> (ikon di sebelah kiri tombol ◀ ▶). Susun kolom <b>Selection criteria</b> menjadi: <b>Valuated Stock Value</b>, <b>Val. stck iss. value</b> (ValStckIssValue) dan <b>Val. stck rec. value</b> (ValStckRecValue). Pindahkan dari <i>Pool</i> dengan tombol ◀, keluarkan kolom lain (Valuated stock, Consignment stock), lalu klik ✔.</li>
+<li>Pastikan header tabel: <b>Material · ValStockValue · ValStckIssValue · ValStckRecValue</b> dan ada baris <b>Total</b>.</li>
+<li>Export: menu <b>Material Analysis → Export → Spreadsheet</b> (.xlsx), atau <b>System → List → Save → Local File → Unconverted</b> (.txt) — keduanya bisa diunggah. Beri nama yang memuat bulannya, mis. <i>MC9 W202 11.2026.xlsx</i>.</li>
+</ol>
+<p class="note" style="margin:8px 0 0">Satu file = satu bulan. Untuk beberapa bulan sekaligus, ulangi per bulan lalu unggah semua filenya bersamaan.</p></li>
+<li class="st" id="wS2"><h3><i>2</i>Unggah file MC.9</h3>
+<div class="drop" id="wDrop1" tabindex="0" role="button">Tarik file MC.9 (.xlsx atau .txt) ke sini atau klik untuk memilih — boleh beberapa file</div>
+<input type="file" id="wF1" accept=".xlsx,.xls,.xlsm,.csv,.txt" multiple hidden>
+<div class="res" id="wR1"></div></li>
+<li class="st" id="wS3"><h3><i>3</i>Produksi BOE bulan yang sama</h3>
+<div class="seg" role="group" aria-label="Cara isi produksi"><button id="wPm1" aria-pressed="true">Ketik angka</button><button id="wPm2" aria-pressed="false">Unggah Excel produksi</button></div>
+<div id="wP1"></div>
+<div id="wP2" hidden><div class="drop" id="wDrop2" tabindex="0" role="button" style="margin-top:8px">Tarik file produksi (mis. Prod_Recap_2026.xlsx: kolom Bulan + Minyak (BO) + Gas (MMSCF), atau kolom BOE) ke sini atau klik untuk memilih</div><input type="file" id="wF2" accept=".xlsx,.xls,.xlsm,.csv" hidden><div class="res" id="wR2"></div></div></li>
+<li class="st" id="wS4"><h3><i>4</i>Periksa hasil &amp; simpan</h3><div id="wR4"><p class="note" style="margin:0">Hasil TOR dan MP/P muncul setelah file MC.9 terbaca.</p></div></li>
+</ol>
+<div class="msg" id="wMsg"></div>
+<div class="row"><button class="link" id="wAdv" style="margin-right:auto;border:0;background:none;text-decoration:underline;color:var(--mute)">Atur kolom manual</button><button id="wCancel">Batal</button><button class="pri" id="wSave" disabled>Simpan</button></div>
+</div></div>
+<div class="modal" id="modal" hidden><div class="box" role="dialog" aria-modal="true" aria-labelledby="mT">
+<h2 id="mT">Unggah</h2>
+<p class="note" id="mHelp"></p>
+<input type="file" id="file" accept=".xlsx,.xls,.xlsm,.csv,.json">
+<div id="mBody"></div>
+<div class="msg" id="mMsg"></div>
+<div class="row"><button id="mCancel">Batal</button><button class="pri" id="mSave" disabled>Simpan</button></div>
+</div></div>
+
+<script>
+{
+const DEF_RATES={"2022-01":14408,"2022-02":14399,"2022-03":14397,"2022-04":14518,"2022-05":14678,"2022-06":14973,"2022-07":15112,"2022-08":14931,"2022-09":15288,"2022-10":15624,"2022-11":15790,"2022-12":15758,"2023-01":15684,"2023-02":15274,"2023-03":15502,"2023-04":14991,"2023-05":15005,"2023-06":15079,"2023-07":15203,"2023-08":15346,"2023-09":15551,"2023-10":15940,"2023-11":15947,"2023-12":15672,"2024-01":15851,"2024-02":15767,"2024-03":15897,"2024-04":16263,"2024-05":16257,"2024-06":16492,"2024-07":16379,"2024-08":16266,"2024-09":15560,"2024-10":15772,"2024-11":15954,"2024-12":16314,"2025-01":16407,"2025-02":16548,"2025-03":16637,"2025-04":16958,"2025-05":16660,"2025-06":16502,"2025-07":16497,"2025-08":16520,"2025-09":16784,"2025-10":16666,"2025-11":16761,"2025-12":16787,"2026-01":16974,"2026-02":16918,"2026-03":17018,"2026-04":17348,"2026-05":17851,"2026-06":18151,"2026-07":18106,"2026-08":17987,"2026-09":17977,"2026-10":18177,"2026-11":18395};
+const DEF_LIVE={rate:18382,date:"2026-12-10"};
+const BL=["Jan","Feb","Mar","Apr","Mei","Jun","Jul","Agu","Sep","Okt","Nov","Des"];
+const BF=["Januari","Februari","Maret","April","Mei","Juni","Juli","Agustus","September","Oktober","November","Desember"];
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const now=new Date();const curYM=now.getFullYear()+"-"+String(now.getMonth()+1).padStart(2,"0");
+const todayS=curYM+"-"+String(now.getDate()).padStart(2,"0");
+const ymAdd=(ym,n)=>{let[y,m]=ym.split("-").map(Number);m+=n;y+=Math.floor((m-1)/12);m=((m-1)%12+12)%12+1;return y+"-"+String(m).padStart(2,"0")};
+const lab=ym=>{const[y,m]=ym.split("-");return BL[+m-1]+" "+y};
+const labF=ym=>{const[y,m]=ym.split("-");return BF[+m-1]+" "+y};
+const nf=(v,d=2)=>v==null||!isFinite(v)?"–":v.toLocaleString("id-ID",{minimumFractionDigits:d,maximumFractionDigits:d});
+const rp=v=>v==null?"–":"Rp "+(v/1e9).toLocaleString("id-ID",{minimumFractionDigits:2,maximumFractionDigits:2})+" M";
+const usd=v=>v==null||!isFinite(v)?"–":"US$ "+(Math.abs(v)>=1e6?(v/1e6).toLocaleString("id-ID",{maximumFractionDigits:2})+" jt":v.toLocaleString("id-ID",{maximumFractionDigits:0}));
+const score=t=>t==null||!isFinite(t)?null:t>=1.25?4:t>=1?3:t>=.85?2:t>=.5?1:0;
+const SC=["#b3261e","#d9822b","#c9a227","#4f9a5a","#1f6f8b"];
+const scH=s=>s==null?"–":`<span class="sc" style="background:${SC[s]}">${s}</span>`;
+
+let S={months:{},rates:{},set:{win:13,fuel:0,target:2,live:DEF_LIVE.rate,liveDate:DEF_LIVE.date}};
+let sel=null,db=null,lsOK=true;
+
+/* ---------- storage ---------- */
+/* disimpan terenkripsi di website induk (data/tor.js) lewat window.TOR_BRIDGE */
+const BR=(()=>{try{return parent.TOR_BRIDGE||null}catch(e){return null}})();
+const CAN=!!(BR&&BR.canEdit());
+let liveAuto=null;
+function lsSave(){if(!BR||!CAN)return;const o=JSON.parse(JSON.stringify(S));if(liveAuto&&o.set.live===liveAuto.rate&&o.set.liveDate===liveAuto.date){o.set.live=liveAuto.prev;o.set.liveDate=liveAuto.prevDate}BR.save(o)}
+function lsLoad(){try{const v=BR&&BR.data;if(v&&v.months)S={...S,...JSON.parse(JSON.stringify(v)),set:{...S.set,...(v.set||{})}};delete S._meta}catch(e){}}
+async function saveMonth(ym){lsSave()}
+async function saveRate(ym){lsSave()}
+async function saveSet(){lsSave()}
+function toast(t){$("status").textContent=t}
+
+/* ---------- maths ---------- */
+function rateOf(ym){
+  if(ym>=curYM)return{r:+S.set.live||null,src:"rt"};
+  if(S.rates[ym])return{r:S.rates[ym],src:"ov"};
+  if(DEF_RATES[ym])return{r:DEF_RATES[ym],src:"def"};
+  return{r:null,src:"none"};
+}
+const issued=m=>(m.keluar||0)+(+S.set.fuel?(m.fuel||0):0);
+function calc(ym,M=VM){
+  const W=+S.set.win,list=[];for(let i=W-1;i>=0;i--)list.push(ymAdd(ym,-i));
+  const have=list.filter(x=>M[x]);const m=M[ym];
+  const o={ym,list,n:have.length,full:have.length===W};
+  if(!m)return o;
+  const rt=rateOf(ym);o.rate=rt;
+  let iss=0,stk=0,issR=0,stkR=0,boe=0,nb=0,ok=true;
+  for(const x of have){const r=rateOf(x).r;const mm=M[x];issR+=issued(mm);stkR+=mm.akhir||0;if(mm.boe>0){boe+=mm.boe;nb++}
+    if(!r){ok=false;continue}iss+=issued(mm)/r;stk+=(mm.akhir||0)/r}
+  /* TOR dihitung dalam Rupiah seperti sheet TOR TBN: SUM issued 13 bulan ÷ AVERAGE stock on hand 13 bulan (rasio, tanpa kurs) */
+  if(have.length&&stkR>0){o.tor=issR/(stkR/have.length);o.torIDR=o.tor;o.issIDR=issR;o.avgIDR=stkR/have.length;o.score=torScore(o.tor)}
+  if(ok&&have.length){o.issUSD=iss;o.avgUSD=stk/have.length;o.torUSD=o.issUSD/o.avgUSD}
+  o.boeSum=boe;o.nb=nb;o.dum=have.some(x=>M[x].boeDummy);o.virt=!!m.virtual;if(nb&&nb===have.length&&o.avgUSD)o.mppY=o.avgUSD/boe;
+  /* produksi belum lengkap (mis. hanya ada 2026): perkiraan — BOE bulan kosong diisi rata-rata bulan yang ada, minimal separuh jendela */
+  else if(nb&&o.avgUSD&&nb>=Math.ceil(have.length/2)){o.mppY=o.avgUSD/(boe/nb*have.length);o.mppEst=true}
+  return o;
+}
+
+/* ---------- render ---------- */
+let VM={};
+const dim=ym=>{const[y,m]=ym.split("-").map(Number);return new Date(y,m,0).getDate()};
+function buildVM(){VM={...S.months};const pv=S.months[ymAdd(curYM,-1)];
+  if(!VM[curYM]&&pv)VM[curYM]={awal:pv.akhir,terima:0,keluar:0,akhir:pv.akhir,fuel:0,boe:pv.boe>0?Math.round(pv.boe/dim(ymAdd(curYM,-1))*dim(curYM)):null,boeDummy:!!pv.boeDummy,virtual:true}}
+const sorted=()=>Object.keys(VM).sort();
+function render(){
+  buildVM();const ms=sorted();
+  const sm=$("selM");
+  if(!ms.length){sm.innerHTML="";$("kpis").innerHTML=`<div class="k"><b>–</b><span>Belum ada data. Unggah MC.9 atau impor template TOR.xlsx.</span></div>`;drawT([]);drawP([]);$("tblM").innerHTML="";$("tblY").innerHTML="";renderRates();toast("Belum ada data.");return}
+  if(!sel||!VM[sel])sel=ms[ms.length-1];
+  sm.innerHTML=ms.slice().reverse().map(x=>`<option value="${x}"${x===sel?" selected":""}>${labF(x)}</option>`).join("");
+  $("selW").value=String(S.set.win);$("selF").value=String(S.set.fuel);
+  if(document.activeElement!==$("live"))$("live").value=S.set.live??"";
+  $("curLab").textContent=labF(curYM);
+  $("liveNote").textContent=`Kurs berjalan dipakai untuk ${labF(curYM)} (bulan berjalan). ${liveAuto&&S.set.live===liveAuto.rate?"Diambil otomatis (ECB) tanggal "+liveAuto.date:"Terakhir diisi "+(S.set.liveDate||"–")}. Bisa diganti manual, mis. dengan JISDOR BI.`;
+  const c=calc(sel);
+  $("headline").textContent=c.tor!=null?`TOR ${labF(sel)}: ${nf(c.tor)} · MP/P ${c.mppY!=null?nf(c.mppY):"–"}`:`TOR ${labF(sel)}`;
+  $("lede").textContent=`${c.virt?"Bulan berjalan, data MC.9 "+labF(sel)+" belum diunggah: persediaan memakai posisi akhir "+lab(ymAdd(sel,-1))+", pengeluaran bulan ini 0, BOE perkiraan. ":""}Jendela ${lab(c.list[0])} – ${lab(sel)} (${S.set.win} bulan${c.full?"":", data hanya "+c.n+" bulan"}). Kurs ${lab(sel)}: Rp ${nf(c.rate?.r,0)}/US$ ${c.rate?.src==="rt"?"(berjalan)":"(tertinggi bulan itu)"}.`;
+  renderAlerts(c);
+  const k=(v,t,cls="")=>`<div class="k ${cls}"><b>${v}</b><span>${t}</span></div>`;
+  $("kpis").innerHTML=[
+    k(nf(c.tor),`TOR bergulir${c.score!=null?` · pencapaian ${c.score}/4`:""}`,"main"),
+    k(rp(c.issIDR),`Total pengeluaran ${c.n} bulan${c.issUSD!=null?` · ${usd(c.issUSD)}`:""}`),
+    k(rp(c.avgIDR),`Rata-rata nilai persediaan${c.avgUSD!=null?` · ${usd(c.avgUSD)}`:""}`),
+    k(c.mppY!=null?nf(c.mppY)+(c.mppEst?"*":""):"–",`MP/P bergulir (US$/BOE)${c.mppEst?` · * perkiraan, produksi ada ${c.nb}/${c.n} bulan`:c.nb<c.n?` · produksi baru ${c.nb}/${c.n} bulan`:""}${c.dum?" · BOE dummy":""}`)
+  ].join("");
+  const all=ms.map(x=>calc(x));
+  const nd=ms.filter(x=>VM[x].boeDummy).length;$("dumNote").textContent=nd?`Produksi BOE ${nd} bulan masih data dummy (contoh), ganti dengan unggah produksi atau ketik di tabel.`:"";
+  drawT(all);drawP(all);renderY(ms);renderM(all);renderRates();renderSim();
+}
+function renderY(ms){
+  const ys=[...new Set(ms.map(x=>x.slice(0,4)))];
+  const rows=ys.map(y=>{const inY=ms.filter(x=>x.startsWith(y));const end=inY.includes(y+"-12")?y+"-12":inY[inY.length-1];const c=calc(end);
+    return `<tr data-ym="${end}"><td>${y}${end.endsWith("-12")?"":` <span class="tag">s.d. ${lab(end)}</span>`}${c.full?"":` <span class="tag">data ${c.n} bln</span>`}</td><td>${nf(c.tor)}</td><td>${usd(c.issUSD)}</td><td>${usd(c.avgUSD)}</td><td>${c.boeSum?nf(c.boeSum,0):"–"}</td><td>${c.mppY!=null?nf(c.mppY):"–"}</td></tr>`}).join("");
+  $("tblY").innerHTML=`<thead><tr><th>Tahun</th><th>TOR</th><th>Σ Pengeluaran</th><th>Rata-rata persediaan</th><th>Σ Produksi BOE</th><th>MP/P</th></tr></thead><tbody>${rows}</tbody>`;
+}
+function renderM(all){
+  const rows=all.slice().reverse().map(c=>{const m=VM[c.ym];const r=c.rate||{};const tg=r.src==="rt"?'<span class="tag rt">berjalan</span>':r.src==="ov"?'<span class="tag ov">manual</span>':r.src==="none"?'<span class="tag">kosong</span>':"";
+    return `<tr data-ym="${c.ym}"${c.ym===sel?' class="sel"':""}><td>${lab(c.ym)}${m.virtual?' <span class="tag rt">berjalan, sementara</span>':""}</td><td>${rp(m.awal)}</td><td>${rp(m.terima)}</td><td>${rp(issued(m))}</td><td>${rp(m.akhir)}</td><td>${nf(r.r,0)} ${tg}</td><td>${r.r?usd(issued(m)/r.r):"–"}</td><td>${r.r?usd(m.akhir/r.r):"–"}</td><td><input data-boe="${c.ym}" type="number" inputmode="decimal" value="${m.boe>0?m.boe:""}" aria-label="BOE ${lab(c.ym)}">${m.boeDummy?' <span class="tag ov">dummy</span>':""}</td><td>${c.mppY!=null?nf(c.mppY):"–"}</td><td>${c.full?nf(c.tor):"–"}</td></tr>`}).join("");
+  $("tblM").innerHTML=`<thead><tr><th>Bulan</th><th>Persediaan awal</th><th>Received</th><th>Issued${+S.set.fuel?" + fuel":""}</th><th>Stock on hand</th><th>Kurs Rp/US$</th><th>Issued US$</th><th>Stock US$</th><th>Produksi BOE</th><th>MP/P @bulan</th><th>TOR @bulan</th></tr></thead><tbody>${rows}</tbody>`;
+}
+function renderRates(){
+  const ms=sorted();if(!ms.length){$("tblR").innerHTML="";return}
+  const rows=ms.slice().reverse().map(x=>{const r=rateOf(x);return `<tr><td>${lab(x)}</td><td>${x>=curYM?"–":nf(DEF_RATES[x]??null,0)}</td><td>${x>=curYM?'<span class="tag rt">pakai kurs berjalan</span>':`<input data-rate="${x}" type="number" value="${S.rates[x]??""}" placeholder="bawaan" aria-label="Kurs ${lab(x)}">`}</td><td>${nf(r.r,0)}</td></tr>`}).join("");
+  $("tblR").innerHTML=`<thead><tr><th>Bulan</th><th>Bawaan (ECB maks.)</th><th>Kurs manual</th><th>Dipakai</th></tr></thead><tbody>${rows}</tbody>`;
+}
+
+/* ---------- alerts ---------- */
+const TOR_MIN=1.1;
+/* Pencapaian TOR (sheet TOR TBN kolom M): ≥1,25 → 4 · ≥1 → 3 · ≥0,85 → 2 · ≥0,5 → 1 · lainnya 0 */
+function torScore(t){return t>=1.25?4:t>=1?3:t>=0.85?2:t>=0.5?1:0}
+
+function renderAlerts(c){
+  const T=+S.set.target||2,out=[],du=!!BR;
+  if(c.tor!=null&&c.tor<TOR_MIN)out.push(`<div class="alert warn" role="alert"><p>Perhatian: TOR ${esc(labF(sel))} = ${nf(c.tor)}, di bawah batas ${nf(TOR_MIN,1)}. Perputaran persediaan lambat; tinjau material yang jarang dipakai.</p>${du?`<button class="btn" data-dead>Lihat material deadstock</button>`:""}</div>`);
+  if(c.mppY!=null&&c.mppY>T)out.push(`<div class="alert warn" role="alert"><p>Perhatian: MP/P ${esc(labF(sel))} = ${nf(c.mppY)} US$/BOE, di atas baseline ${nf(T)} US$/BOE. Kurangi persediaan, mulai dari material deadstock.</p>${du?`<button class="btn" data-dead>Lihat material deadstock</button>`:""}</div>`);
+  if(!out.length&&c.tor!=null)out.push(`<div class="alert good" role="status"><p>${esc(labF(sel))}: TOR ${nf(c.tor)} (≥ ${nf(TOR_MIN,1)}) dan MP/P ${c.mppY!=null?nf(c.mppY):"–"} US$/BOE (≤ ${nf(T)}). Tidak ada peringatan.</p></div>`);
+  $("alerts").innerHTML=out.join("")}
+document.addEventListener("click",e=>{if(e.target.closest("[data-dead]")&&BR&&BR.deadstock)BR.deadstock()});
+
+/* ---------- simulation ---------- */
+let simFor=null;
+function renderSim(){
+  if(!sel||!VM[sel])return;
+  if(document.activeElement!==$("sTarget"))$("sTarget").value=S.set.target??2;
+  if(simFor!==sel){simFor=sel;const m=VM[sel];$("sStock").value=Math.round(m.akhir||0);$("sBoe").value=m.boe>0?m.boe:"";$("sPS").value=0;$("sPB").value=0}
+  $("simSub").textContent=`Ubah angka di bawah untuk melihat MP/P ${labF(sel)} (jendela ${lab(ymAdd(sel,1-S.set.win))} – ${lab(sel)}) tanpa mengubah data tersimpan. Bulan simulasi mengikuti pilihan "Bulan dilihat".`;
+  updSim()}
+function updSim(){
+  const T=num($("sTarget").value)>0?num($("sTarget").value):2;
+  const pS=1+(num($("sPS").value)||0)/100,pB=1+(num($("sPB").value)||0)/100;
+  const st=num($("sStock").value),bo=num($("sBoe").value);
+  const M2={};for(let i=0;i<S.set.win;i++){const x=ymAdd(sel,-i);if(VM[x])M2[x]={...VM[x],akhir:(VM[x].akhir||0)*pS,boe:VM[x].boe>0?VM[x].boe*pB:VM[x].boe}}
+  if(isFinite(st))M2[sel].akhir=st;if(isFinite(bo)&&bo>0)M2[sel].boe=bo;
+  const a=calc(sel),c=calc(sel,M2),r=rateOf(sel).r;
+  if(c.mppY==null||!r){$("simOut").innerHTML='<p class="note">MP/P belum bisa dihitung: produksi BOE seluruh jendela dan kurs harus terisi.</p>';return}
+  const n=c.n,selUSD=M2[sel].akhir/r,other=c.avgUSD*n-selUSD,maxSelRp=(T*c.boeSum*n-other)*r;
+  const minSum=c.avgUSD/T,minSel=minSum-(c.boeSum-M2[sel].boe);
+  const ok=c.mppY<=T,pct=Math.min(100,c.mppY/(T*1.5)*100);
+  $("simOut").innerHTML=`<div class="note">MP/P simulasi</div><div class="big ${ok?"ok":"bad"}">${nf(c.mppY)}</div>
+  <div class="note">US$/BOE · aktual ${nf(a.mppY)} · baseline ${nf(T)}</div>
+  <div class="meter"><i style="width:${pct}%;background:${ok?"#2e7d4f":"#b3261e"}"></i><b style="left:${100/1.5}%"></b></div>
+  <p style="margin:8px 0"><b class="${ok?"ok":"bad"}">${ok?`Di bawah baseline, selisih ${nf(T-c.mppY)} US$/BOE.`:`Di atas baseline, kelebihan ${nf(c.mppY-T)} US$/BOE.`}</b></p>
+  <ul class="m" style="font-size:14px">
+  <li>Rata-rata persediaan ${usd(c.avgUSD)} · total produksi ${nf(c.boeSum,0)} BOE (${n} bulan).</li>
+  <li>Agar MP/P tepat ${nf(T)}: persediaan akhir ${lab(sel)} maksimal <b>${maxSelRp>0?rp(maxSelRp):"tidak tercapai lewat bulan ini saja"}</b>${maxSelRp>0?` (sekarang ${rp(M2[sel].akhir)})`:""}.</li>
+  <li>Atau produksi ${lab(sel)} minimal <b>${minSel>0?nf(minSel,0)+" BOE":"sudah cukup"}</b>${minSel>0?` (≈ ${nf(minSel/dim(sel),0)} BOEPD)`:""}, atau total produksi jendela minimal ${nf(minSum,0)} BOE.</li>
+  <li>TOR dengan persediaan simulasi: ${nf(c.tor)} (aktual ${nf(a.tor)}).</li></ul>`}
+["sStock","sBoe","sPS","sPB"].forEach(id=>$(id).addEventListener("input",updSim));
+$("sTarget").addEventListener("change",e=>{const v=num(e.target.value);if(v>0){S.set.target=v;saveSet();render()}});
+$("sReset").onclick=()=>{simFor=null;renderSim()};
+
+/* ---------- charts ---------- */
+const rT=new ResizeObserver(()=>drawT(lastT));const rP=new ResizeObserver(()=>drawP(lastP));
+let lastT=[],lastP=[];
+function drawT(all){lastT=all;const s=$("svgT"),W=s.clientWidth,H=s.clientHeight;if(!W)return;
+  const pts=all.filter(c=>c.full&&c.tor!=null);const old=$("figT").querySelector(".empty");if(old)old.remove();
+  if(!pts.length){s.innerHTML="";$("figT").insertAdjacentHTML("beforeend",'<div class="empty">TOR muncul setelah ada data lengkap satu jendela.</div>');return}
+  const L=36,R=12,T=10,B=26,mx=Math.max(1,...pts.map(p=>p.tor))*1.08;
+  const x=i=>L+(pts.length<2?(W-L-R)/2:i*(W-L-R)/(pts.length-1)),y=v=>T+(H-T-B)*(1-v/mx);
+  const tk=[];for(let v=0;v<=mx;v+=mx>4?1:.5)tk.push(v);
+  let g=`<line x1="${L}" x2="${W-R}" y1="${y(TOR_MIN)}" y2="${y(TOR_MIN)}" stroke="var(--mag)" stroke-dasharray="5 4" stroke-width="1.5"/><text x="${W-R}" y="${y(TOR_MIN)-5}" text-anchor="end" style="fill:var(--mag);font-weight:700;paint-order:stroke;stroke:var(--card);stroke-width:4px">batas ${nf(TOR_MIN,1)}</text>`+tk.map(v=>`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${L-4}" y="${y(v)+4}" text-anchor="end">${nf(v,v%1?1:0)}</text>`).join("");
+  const step=Math.max(1,Math.ceil(pts.length/(W<520?4:9)));
+  g+=pts.map((p,i)=>i%step===0||i===pts.length-1?`<text x="${x(i)}" y="${H-6}" text-anchor="middle">${W<520?p.ym.slice(2).replace("-","/"):lab(p.ym)}</text>`:"").join("");
+  g+=`<polyline fill="none" stroke="var(--brown)" stroke-width="2.5" stroke-linejoin="round" points="${pts.map((p,i)=>x(i)+","+y(p.tor)).join(" ")}"/>`;
+  g+=pts.map((p,i)=>`<circle data-ym="${p.ym}" cx="${x(i)}" cy="${y(p.tor)}" r="${p.ym===sel?7:4}" fill="${p.ym===sel?"var(--mag)":"var(--brown)"}" stroke="var(--card)" stroke-width="2" style="cursor:pointer"><title>${lab(p.ym)}: ${nf(p.tor)}</title></circle>`).join("");
+  const si=pts.findIndex(p=>p.ym===sel);if(si>=0){const tx=Math.min(Math.max(x(si),L+30),W-R-30);g+=`<text x="${tx}" y="${Math.max(y(pts[si].tor)-12,14)}" text-anchor="middle" style="fill:var(--mag);font-weight:800;font-size:14px">${nf(pts[si].tor)}</text>`}
+  s.innerHTML=g}
+function drawP(all){lastP=all;const s=$("svgP"),W=s.clientWidth,H=s.clientHeight;if(!W)return;
+  const pts=all.filter(c=>c.mppY!=null).slice(-18);const old=$("figP").querySelector(".empty");if(old)old.remove();
+  if(!pts.length){s.innerHTML="";$("figP").insertAdjacentHTML("beforeend",'<div class="empty">MP/P muncul setelah produksi BOE minimal separuh jendela terisi (mis. 7 dari 13 bulan). Unggah file produksi atau ketik di tabel rincian.</div>');return}
+  const tg=+S.set.target||2,L=8,R=8,T=22,B=26,mx=Math.max(tg,...pts.map(p=>p.mppY))*1.15,bw=(W-L-R)/pts.length,yb=H-B-(H-T-B)*tg/mx;
+  s.innerHTML=`<line x1="${L}" x2="${W-R}" y1="${yb}" y2="${yb}" stroke="var(--mag)" stroke-dasharray="5 4" stroke-width="1.5"/><text x="${W-R}" y="${yb-5}" text-anchor="end" style="fill:var(--mag);font-weight:700;paint-order:stroke;stroke:var(--card);stroke-width:4px">baseline ${nf(tg)}</text>`+pts.map((p,i)=>{const h=(H-T-B)*p.mppY/mx,X=L+i*bw+bw*.15,w=bw*.7;return `<rect data-ym="${p.ym}" x="${X}" y="${H-B-h}" width="${w}" height="${h}" rx="3" fill="${p.ym===sel?"var(--mag)":"var(--brown)"}"${p.mppEst?' fill-opacity=".45" stroke="'+(p.ym===sel?"var(--mag)":"var(--brown)")+'" stroke-dasharray="3 2"':""} style="cursor:pointer"><title>${lab(p.ym)}: ${nf(p.mppY)} US$/BOE${p.mppEst?` (perkiraan, produksi ${p.nb}/${p.n} bulan)`:""}</title></rect>${bw>34||p.ym===sel?`<text x="${X+w/2}" y="${H-B-h-5}" text-anchor="middle">${nf(p.mppY,2)}</text>`:""}${i%Math.ceil(pts.length/(W<520?4:8))===0?`<text x="${X+w/2}" y="${H-7}" text-anchor="middle">${p.ym.slice(2).replace("-","/")}</text>`:""}`}).join("")}
+rT.observe($("svgT"));rP.observe($("svgP"));
+
+/* ---------- parsing ---------- */
+const MON={jan:1,feb:2,peb:2,mar:3,apr:4,mei:5,may:5,jun:6,jul:7,agu:8,agt:8,aug:8,ags:8,sep:9,okt:10,oct:10,nov:11,nop:11,des:12,dec:12};
+function parseYM(v){
+  if(v==null||v==="")return null;
+  if(Object.prototype.toString.call(v)==="[object Date]"){const d=new Date(v.getTime()+432e5);return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")}
+  if(typeof v==="number"){if(v>20000&&v<80000){const d=new Date(Date.UTC(1899,11,30)+v*864e5);return d.getUTCFullYear()+"-"+String(d.getUTCMonth()+1).padStart(2,"0")}
+    if(v>=190001&&v<=210012)return String(v).slice(0,4)+"-"+String(v).slice(4);return null}
+  const s=String(v).trim().toLowerCase();let m;
+  if(m=s.match(/^(\d{4})[-\/.](\d{1,2})/))return m[1]+"-"+m[2].padStart(2,"0");
+  if(m=s.match(/^(\d{1,2})[-\/.](\d{4})$/))return m[2]+"-"+m[1].padStart(2,"0");
+  if(m=s.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})/))return m[3]+"-"+m[2].padStart(2,"0");
+  if(m=s.match(/^(\d{4})(\d{2})$/))return m[1]+"-"+m[2];
+  if(m=s.match(/([a-z]{3})[a-z]*[\s\-\/.']*(\d{2,4})/)){const mo=MON[m[1]];if(mo){let y=m[2];if(y.length===2)y="20"+y;return y+"-"+String(mo).padStart(2,"0")}}
+  return null}
+function num(v){
+  if(typeof v==="number")return v;if(v==null)return NaN;
+  let s=String(v).replace(/rp|usd|idr|\s/gi,"");let neg=false;
+  if(/-$/.test(s)){neg=true;s=s.slice(0,-1)}if(/^\(.*\)$/.test(s)){neg=true;s=s.slice(1,-1)}
+  if(/^-?\d{1,3}(\.\d{3})+(,\d+)?$/.test(s))s=s.replace(/\./g,"").replace(",",".");
+  else if(/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(s))s=s.replace(/,/g,"");
+  else s=s.replace(",",".");
+  const n=parseFloat(s);return neg?-n:n}
+const RX={
+  month:/^(month|bulan|period|periode|mon\b|calendar month|cal\.? ?month|posting period|fiscal|tanggal|date)/i,
+  stock:/(valstckval\b|val\.? ?st(oc)?k\.? ?val(ue)?$|valuated stock value|stock value|stock on hand|nilai (stok|persediaan)|total material persediaan|^stok|^persediaan akhir)/i,
+  rec:/(valstckrecval|rec(eipt)?s?\.? ?val|receipts? value|received|penerimaan|nilai terima|total receipts)/i,
+  iss:/(valstckissval|iss(ue)?s?\.? ?val|issued|usage val|tot\.? ?usage|pemakaian|pengeluaran|issue value)/i,
+  fuel:/fuel/i,
+  boe:/(boe|produksi|production|prod\.)/i};
+let up=null;
+function openUp(kind){
+  up={kind,rows:null};$("modal").hidden=false;$("file").value="";$("mBody").innerHTML="";$("mMsg").textContent="";$("mSave").disabled=true;
+  $("mT").textContent=kind==="mc9"?"Unggah Excel MC.9":kind==="boe"?"Unggah produksi BOE":"Impor data awal";try{parent.scrollTo(0,0)}catch(e){}
+  $("mHelp").textContent=kind==="mc9"?"Pilih file ekspor MC.9. Kolom dikenali otomatis, periksa pemetaannya lalu simpan. Data bulan yang sama akan ditimpa.":kind==="boe"?"Pilih Excel produksi bulanan (kolom bulan + kolom BOE). Data BOE bulan yang sama akan ditimpa.":"Pilih file TOR.xlsx (sheet TOR TBN) atau data/bulan.json. Semua bulan di file dimasukkan (bulan yang sama ditimpa); BOE yang sudah ada tetap kecuali file berisi BOE asli.";
+  $("file").focus()}
+function closeUp(){$("modal").hidden=true;up=null}
+function findHeader(aoa,keys){let best=-1,bs=0;for(let i=0;i<Math.min(aoa.length,40);i++){const r=aoa[i]||[];let sc=0;for(const c of r)if(typeof c==="string")for(const k of keys)if(RX[k].test(c.trim())){sc++;break}if(sc>bs){bs=sc;best=i}}return bs?best:-1}
+async function onFile(f){
+  if(!window.XLSX){$("mMsg").textContent="Pustaka Excel belum termuat, coba lagi sebentar.";return}
+  $("mMsg").textContent="Membaca "+f.name+"…";
+  try{
+    if(/\.json$/i.test(f.name)){if(up.kind!=="tpl")throw new Error("file JSON hanya untuk Impor data awal");const arr=JSON.parse(await f.text());const out={};
+      for(const v of (Array.isArray(arr)?arr:Object.entries(arr.months||{}).map(([ym,x])=>({ym,...x})))){const{ym,...rest}=v;if(/^\d{4}-\d{2}$/.test(ym||"")&&isFinite(+rest.akhir))out[ym]=rest}
+      const ks=Object.keys(out).sort();up.tpl=out;up.json=true;$("mBody").innerHTML=ks.length?`<p class="note">${ks.length} bulan ditemukan: ${lab(ks[0])} – ${lab(ks[ks.length-1])}.</p>`:'<p class="note">Tidak ada data bulan di file ini.</p>';$("mMsg").textContent="";$("mSave").disabled=!ks.length;return}
+    const wb=await readWB(f);
+    up.wb=wb;
+    if(up.kind==="tpl")return parseTpl(wb);
+    const keys=up.kind==="mc9"?["month","stock","rec","iss","fuel"]:["month","boe"];
+    let pick=null;
+    for(const n of wb.SheetNames){const aoa=XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:null});const h=findHeader(aoa,keys);if(h>=0){pick={n,aoa,h};break}}
+    if(!pick){const n=wb.SheetNames[0];pick={n,aoa:XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:null}),h:0}}
+    up.sheet=pick;mapUI();
+  }catch(e){$("mMsg").textContent="File tidak bisa dibaca: "+e.message}}
+function mapUI(){
+  const {aoa,h,n}=up.sheet,hdr=(aoa[h]||[]).map((c,i)=>c==null?"Kolom "+(i+1):String(c).trim());
+  const guess=k=>hdr.findIndex(c=>RX[k].test(c)&&!(k==="stock"&&/rec|iss|usage/i.test(c)));
+  const fields=up.kind==="mc9"?[["month","Kolom bulan"],["stock","Nilai stok akhir (Rp)"],["rec","Nilai penerimaan (Rp)"],["iss","Nilai pengeluaran (Rp)"],["fuel","Fuel (opsional)"]]:[["month","Kolom bulan"],["boe","Produksi BOE"]];
+  const opt=sel=>`<option value="-1">— tidak ada —</option>`+hdr.map((c,i)=>`<option value="${i}"${i===sel?" selected":""}>${esc(c)}</option>`).join("");
+  const sheets=up.wb.SheetNames.map(s=>`<option${s===n?" selected":""}>${esc(s)}</option>`).join("");
+  $("mBody").innerHTML=`<div class="maps"><label>Sheet<select id="mSheet">${sheets}</select></label><label>Baris judul<input id="mHdr" type="number" min="1" value="${h+1}"></label>${fields.map(([k,t])=>`<label>${t}<select data-map="${k}">${opt(guess(k))}</select></label>`).join("")}<label>Bulan data (jika tanpa kolom bulan)<input id="mMon" type="month" value="${sel||curYM}"></label><label style="flex-direction:row;align-items:center;gap:8px"><input id="mSkip" type="checkbox" checked style="min-height:auto"> Abaikan baris total</label></div><div id="mPrev"></div>`;
+  $("mSheet").onchange=e=>{const s=e.target.value;up.sheet={n:s,aoa:XLSX.utils.sheet_to_json(up.wb.Sheets[s],{header:1,raw:true,defval:null}),h:0};up.sheet.h=Math.max(0,findHeader(up.sheet.aoa,up.kind==="mc9"?["month","stock","rec","iss"]:["month","boe"]));mapUI()};
+  $("mHdr").onchange=e=>{up.sheet.h=Math.max(0,(+e.target.value||1)-1);mapUI()};
+  $("mBody").querySelectorAll("select[data-map],#mMon,#mSkip").forEach(el=>el.onchange=preview);
+  preview()}
+function preview(){
+  const {aoa,h}=up.sheet,mp={};$("mBody").querySelectorAll("select[data-map]").forEach(s=>mp[s.dataset.map]=+s.value);
+  const fixed=$("mMon").value,skip=$("mSkip").checked,agg={};let used=0,bad=0;
+  for(let i=h+1;i<aoa.length;i++){const r=aoa[i];if(!r||r.every(c=>c==null||c===""))continue;
+    if(skip&&r.some(c=>typeof c==="string"&&/^\s*(\*|total|result|overall|jumlah|grand|subtotal)/i.test(c)))continue;
+    const ym=mp.month>=0?parseYM(r[mp.month]):fixed;if(!ym){bad++;continue}
+    const a=agg[ym]||(agg[ym]={stock:0,rec:0,iss:0,fuel:0,boe:0,has:{}});let any=false;
+    for(const k of ["stock","rec","iss","fuel","boe"])if(mp[k]>=0){const v=num(r[mp[k]]);if(isFinite(v)){a[k]+=v;a.has[k]=1;any=true}}
+    any?used++:0}
+  up.agg=agg;const ks=Object.keys(agg).sort();
+  const cols=up.kind==="mc9"?[["stock","Stok akhir"],["rec","Penerimaan"],["iss","Pengeluaran"]]:[["boe","BOE"]];
+  $("mPrev").innerHTML=ks.length?`<p class="note">${used} baris dipakai${bad?`, ${bad} baris tanpa bulan dilewati`:""}. Ringkasan per bulan:</p><div class="scroll"><table><thead><tr><th>Bulan</th>${cols.map(c=>`<th>${c[1]}</th>`).join("")}</tr></thead><tbody>${ks.map(k=>`<tr><td>${lab(k)}</td>${cols.map(c=>`<td>${agg[k].has[c[0]]?(up.kind==="boe"?nf(agg[k][c[0]],0):rp(agg[k][c[0]])):"–"}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`:'<p class="note">Belum ada baris yang terbaca. Periksa sheet, baris judul, dan pemetaan kolom.</p>';
+  const okMap=up.kind==="mc9"?(mp.iss>=0&&(mp.stock>=0||mp.rec>=0)):mp.boe>=0;
+  $("mSave").disabled=!(ks.length&&okMap);$("mMsg").textContent=okMap?"":"Pilih minimal kolom "+(up.kind==="mc9"?"pengeluaran dan stok akhir (atau penerimaan).":"BOE.")}
+function parseTpl(wb){
+  const out={};
+  for(const n of wb.SheetNames){const aoa=XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:null});
+    const h=aoa.findIndex(r=>r&&r.some(c=>typeof c==="string"&&/ISSUED/i.test(c))&&r.some(c=>typeof c==="string"&&/PERSEDIAAN AWAL/i.test(c)));if(h<0)continue;
+    const hd=aoa[h].map(c=>String(c||""));const ix=rx=>hd.findIndex(c=>rx.test(c));
+    const cM=ix(/^BULAN/i),cA=ix(/PERSEDIAAN AWAL/i),cR=ix(/RECEIVED/i),cI=ix(/^ISSUED/i),cS=ix(/STOCK ON HAND|TOTAL MATERIAL/i),cF=ix(/FUEL CONSUMPTION/i);
+    for(let i=h+1;i<aoa.length;i++){const r=aoa[i];if(!r)continue;const ym=parseYM(r[cM]);if(!ym||!(Object.prototype.toString.call(r[cM])==="[object Date]"||typeof r[cM]==="number"))continue;
+      const a=num(r[cA]),t=num(r[cR]),k=num(r[cI]);let s=num(r[cS]);if(!isFinite(s))s=a+t-k;
+      if(isFinite(k))out[ym]={awal:a,terima:t,keluar:k,akhir:s,fuel:cF>=0&&isFinite(num(r[cF]))?num(r[cF]):0}}
+    break}
+  const ks=Object.keys(out).sort();up.tpl=out;
+  $("mBody").innerHTML=ks.length?`<p class="note">${ks.length} bulan ditemukan: ${lab(ks[0])} – ${lab(ks[ks.length-1])}.</p>`:'<p class="note">Sheet dengan kolom "NILAI PERSEDIAAN AWAL" dan "ISSUED" tidak ditemukan.</p>';
+  $("mMsg").textContent="";$("mSave").disabled=!ks.length}
+async function doSave(){
+  $("mSave").disabled=true;const tasks=[];let last=null;
+  if(up.kind==="tpl"){for(const[ym,v]of Object.entries(up.tpl)){const o=S.months[ym],keep=o&&o.boe>0&&!o.boeDummy;S.months[ym]={...v,boe:keep?o.boe:(v.boe??o?.boe??null),boeDummy:keep?false:(v.boe!=null?!!v.boeDummy:!!o?.boeDummy)};tasks.push(ym);last=ym}}
+  else if(up.kind==="boe"){for(const[ym,a]of Object.entries(up.agg)){if(!S.months[ym]){S.months[ym]=VM[ym]?{...VM[ym]}:{awal:0,terima:0,keluar:0,akhir:0,fuel:0};delete S.months[ym].virtual}S.months[ym].boe=a.boe;S.months[ym].boeDummy=false;tasks.push(ym);last=ym}}
+  else{for(const ym of Object.keys(up.agg).sort()){const a=up.agg[ym],prev=S.months[ymAdd(ym,-1)],old=S.months[ym]||VM[ym]||{};
+      const rec=a.has.rec?a.rec:0,iss=a.iss;let akhir,awal;
+      if(a.has.stock){akhir=a.stock;awal=prev?prev.akhir:akhir-rec+iss}else{awal=prev?prev.akhir:(old.awal||0);akhir=awal+rec-iss}
+      S.months[ym]={awal,terima:rec,keluar:iss,akhir,fuel:a.has.fuel?a.fuel:(old.fuel||0),boe:old.boe??null,boeDummy:!!old.boeDummy};tasks.push(ym);last=ym}}
+  $("mMsg").textContent="Menyimpan "+tasks.length+" bulan…";
+  if(tasks.length)lsSave();
+  if(last)sel=last;closeUp();render();toast(`${tasks.length} bulan tersimpan.`);setTimeout(render,2500)}
+
+/* ---------- wizard update bulanan (MC.9 + produksi) ---------- */
+const W={mc:{},boe:{},mode:1,files:[]};
+const isDt=v=>Object.prototype.toString.call(v)==="[object Date]";
+function ymFromName(n){const s=n.toLowerCase();let m;
+  if(m=s.match(/(?:^|[^\d])(0?[1-9]|1[0-2])[.\-_ ](20\d\d)(?!\d)/))return m[2]+"-"+m[1].padStart(2,"0");
+  if(m=s.match(/(20\d\d)[.\-_ ](0?[1-9]|1[0-2])(?!\d)/))return m[1]+"-"+m[2].padStart(2,"0");
+  const names={januari:1,februari:2,maret:3,april:4,mei:5,juni:6,juli:7,agustus:8,september:9,oktober:10,november:11,desember:12,january:1,february:2,march:3,may:5,june:6,july:7,august:8,october:10,december:12};
+  for(const[k,v]of Object.entries(names)){if(s.includes(k)){const y=s.match(/20\d\d/);if(y)return y[0]+"-"+String(v).padStart(2,"0")}}
+  for(const mm of s.matchAll(/([a-z]{3})[a-z]*[\s\-_.']*(20\d\d)(?!\d)/g)){const mo=MON[mm[1]];if(mo)return mm[2]+"-"+String(mo).padStart(2,"0")}
+  return null}
+function cellNum(v){if(typeof v==="number")return v;if(v==null)return NaN;const t=String(v).replace(/idr/ig,"").trim();if(!t)return NaN;return num(t)}
+function parseMC9(wb,name){
+  for(const n of wb.SheetNames){const aoa=XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:null});
+    const h=findHeader(aoa,["stock","rec","iss","month"]);if(h<0)continue;
+    const hd=(aoa[h]||[]).map(c=>c==null?"":String(c).trim());
+    const col=k=>hd.findIndex(c=>c&&RX[k].test(c)&&!(k==="stock"&&/rec|iss|usage/i.test(c)));
+    const cS=col("stock"),cI=col("iss"),cR=col("rec"),cM=col("month");if(cI<0||(cS<0&&cR<0))continue;
+    let ymF=ymFromName(name);
+    if(!ymF){for(const r of aoa.slice(0,h))for(const c of r||[]){if(c==null)continue;const t=String(c);const m=t.match(/(0?[1-9]|1[0-2])\.(20\d\d)/);if(m){ymF=m[2]+"-"+m[1].padStart(2,"0");break}}}
+    let guessed=false;if(!ymF&&cM<0){ymF=ymAdd(curYM,-1);guessed=true}
+    const agg={},tot={};let rows=0;
+    for(let i=h+1;i<aoa.length;i++){const r=aoa[i];if(!r||r.every(c=>c==null||c===""))continue;
+      const isTot=r.some(c=>typeof c==="string"&&/^\s*(\*|total|result|overall|jumlah|grand|subtotal)/i.test(c));
+      const ym=cM>=0&&!isTot?parseYM(isDt(r[cM])?r[cM]:r[cM]):ymF;const k=ym||"?";
+      const a=isTot?(tot[k]||(tot[k]={s:0,i:0,r:0})):(agg[k]||(agg[k]={s:0,i:0,r:0,n:0}));
+      const vs=cS>=0?cellNum(r[cS]):NaN,vi=cellNum(r[cI]),vr=cR>=0?cellNum(r[cR]):NaN;
+      if(!isFinite(vs)&&!isFinite(vi)&&!isFinite(vr))continue;
+      a.s+=isFinite(vs)?vs:0;a.i+=isFinite(vi)?vi:0;a.r+=isFinite(vr)?vr:0;if(!isTot){a.n++;rows++}}
+    const out=[];
+    for(const k of new Set([...Object.keys(agg),...Object.keys(tot)])){const a=agg[k],t=tot[k];const use=a&&a.n?a:t;if(!use)continue;
+      const chk=a&&a.n&&t?Math.abs(a.s-t.s)<=Math.max(1,Math.abs(t.s)*1e-6)&&Math.abs(a.i-t.i)<=Math.max(1,Math.abs(t.i)*1e-6):null;
+      out.push({ym:k==="?"?null:k,stock:use.s,iss:use.i,rec:use.r,hasStock:cS>=0,hasRec:cR>=0,n:a?a.n:0,chk,file:name,sheet:n,guessed:guessed&&k===ymF})}
+    return out}
+  return null}
+/* XLSX dipinjam dari halaman induk: ArrayBuffer iframe beda realm, jadi disalin ke Uint8Array milik induk */
+const U8=(()=>{try{return parent.Uint8Array||Uint8Array}catch(e){return Uint8Array}})();
+async function readWB(f){
+  if(/\.txt$/i.test(f.name)){const TD=(()=>{try{return parent.TorData}catch(e){return null}})();if(!TD)throw new Error("pembaca .txt belum termuat, muat ulang halaman");return TD.txtToWB(XLSX,TD.decodeTxt(await f.arrayBuffer()))}
+  return XLSX.read(new U8(await f.arrayBuffer()),{type:"array",cellDates:true})}
+async function wizFiles1(list){
+  if(!window.XLSX){$("wMsg").textContent="Pustaka Excel belum termuat, coba lagi sebentar.";return}
+  for(const f of list){try{const r=parseMC9(await readWB(f),f.name);
+      if(!r||!r.length){W.files.push({file:f.name,err:"kolom ValStockValue / ValStckIssValue tidak ditemukan"});continue}
+      for(const x of r)W.files.push(x)}catch(e){W.files.push({file:f.name,err:e.message})}}
+  wizR1()}
+function wizR1(){
+  const fs=W.files;W.mc={};
+  for(const x of fs)if(!x.err&&x.ym)W.mc[x.ym]=x;
+  $("wR1").innerHTML=fs.length?`<div class="scroll"><table><thead><tr><th>File</th><th>Bulan</th><th>Material</th><th>Stok akhir</th><th>Issued</th><th>Received</th><th>Cek Total</th><th></th></tr></thead><tbody>${fs.map((x,i)=>x.err?`<tr><td>${esc(x.file)}</td><td colspan="6" class="bad" style="text-align:left">${esc(x.err)}</td><td><button data-wdel="${i}" style="min-height:30px">×</button></td></tr>`:
+    `<tr><td style="max-width:200px;overflow:hidden;text-overflow:ellipsis" title="${esc(x.file)}">${esc(x.file)}</td><td><input type="month" data-wym="${i}" value="${x.ym||""}" style="min-height:34px;width:150px;text-align:left"${x.ym?"":' aria-invalid="true"'}></td><td>${nf(x.n,0)}</td><td>${x.hasStock?rp(x.stock):"–"}</td><td>${rp(x.iss)}</td><td>${x.hasRec?rp(x.rec):"–"}</td><td>${x.chk==null?"–":x.chk?'<span class="ok">✓ sama</span>':'<span class="bad">beda</span>'}</td><td><button data-wdel="${i}" style="min-height:30px" aria-label="Hapus">×</button></td></tr>`).join("")}</tbody></table></div>${fs.some(x=>!x.err&&!x.ym)?'<p class="bad note" style="margin:6px 0 0">Bulan tidak terbaca dari nama file — pilih bulannya di kolom Bulan.</p>':""}${fs.some(x=>!x.err&&x.guessed)?'<p class="note" style="margin:6px 0 0;color:var(--mag)"><b>Bulan tidak ada di file / nama file → dianggap bulan lalu.</b> Periksa kolom Bulan dan ganti bila salah.</p>':""}${fs.some(x=>!x.err&&x.hasStock===false)?'<p class="note" style="margin:6px 0 0">File tanpa ValStockValue: stok akhir dihitung dari stok bulan sebelumnya + received − issued.</p>':""}`:"";
+  $("wS1").classList.toggle("done",fs.some(x=>!x.err));$("wS2").classList.toggle("done",Object.keys(W.mc).length>0);
+  wizP1();wizSum()}
+function wizMonths(){return [...new Set([...Object.keys(W.mc)])].sort()}
+function wizP1(){
+  const ms=wizMonths();
+  if(!ms.length){$("wP1").innerHTML='<p class="note" style="margin:8px 0 0">Unggah file MC.9 dulu, lalu isi produksi untuk bulan yang sama.</p>';return}
+  $("wP1").innerHTML=`<div class="scroll res"><table><thead><tr><th>Bulan</th><th>Produksi total bulan (BOE)</th><th>atau rata-rata BOEPD</th><th></th></tr></thead><tbody>${ms.map(ym=>{const cur=W.boe[ym]??(S.months[ym]&&S.months[ym].boe>0&&!S.months[ym].boeDummy?S.months[ym].boe:(S.boeOnly&&S.boeOnly[ym])||"");return `<tr><td>${labF(ym)}</td><td><input type="number" inputmode="decimal" data-wboe="${ym}" value="${cur}" placeholder="mis. 150000" style="width:170px"></td><td><input type="number" inputmode="decimal" data-wbpdi="${ym}" style="width:120px" value="${cur?Math.round(cur/dim(ym)):""}"></td><td class="note" style="text-align:left" data-wbpd="${ym}">${cur?dim(ym)+" hari":""}</td></tr>`}).join("")}</tbody></table></div>`;
+  wizS3()}
+function wizS3(){const ms=wizMonths();$("wS3").classList.toggle("done",ms.length>0&&ms.every(ym=>W.boe[ym]>0||(S.months[ym]&&S.months[ym].boe>0&&!S.months[ym].boeDummy)))}
+async function wizFile2(f){
+  try{const wb=await readWB(f);const TD=(()=>{try{return parent.TorData}catch(e){return null}})();if(!TD)throw new Error("pembaca produksi belum termuat, muat ulang halaman");
+    const px=TD.parseProdEx(XLSX,wb,f.name,wizMonths()[0]||ymAdd(curYM,-1)),agg=px.map;
+    const ks=Object.keys(agg).sort();if(!ks.length)throw new Error("kolom BOE / BOEPD atau Minyak (BO) + Gas (MMSCF) tidak ditemukan");
+    for(const k of ks)W.boe[k]=agg[k];
+    const need=wizMonths(),miss=need.filter(m=>!(agg[m]>0));
+    const tb=px.rows.some(r=>r.oil!=null)?`<div class="scroll" style="margin-top:6px"><table><thead><tr><th>Bulan</th><th>Minyak (BO)</th><th>Gas (MMSCF)</th><th>BOE</th></tr></thead><tbody>${px.rows.map(r=>`<tr><td>${lab(r.ym)}</td><td>${nf(r.oil,0)}</td><td>${nf(r.gas,1)}</td><td><b>${nf(r.boe,0)}</b></td></tr>`).join("")}</tbody></table></div>`:"";
+    $("wR2").innerHTML=`<p class="note" style="margin:8px 0 0"><span class="ok">✓</span> ${esc(f.name)}: ${ks.length} bulan (${lab(ks[0])} – ${lab(ks[ks.length-1])}) · ${esc(px.basis)}.${px.skipped.length?" Dilewati (bulan belum lengkap): "+esc(px.skipped.join(", "))+".":""}${need.length?` Untuk bulan MC.9: ${need.map(m=>lab(m)+" "+(agg[m]>0?nf(agg[m],0)+" BOE":"<b class=bad>tidak ada</b>")).join(" · ")}`:""}${miss.length?" — isi manual lewat \"Ketik angka\".":""}</p>${tb}`;
+    wizP1();wizSum()}catch(e){$("wR2").innerHTML=`<p class="bad note" style="margin:8px 0 0">${esc(f.name)}: ${esc(e.message)}</p>`}}
+function wizBuild(){
+  const M={...S.months};
+  for(const ym of Object.keys(W.boe))if(W.boe[ym]>0&&!W.mc[ym]&&M[ym])M[ym]={...M[ym],boe:W.boe[ym],boeDummy:false};
+  for(const ym of wizMonths()){const a=W.mc[ym],prev=M[ymAdd(ym,-1)],old=M[ym]||{};
+    const rec=a.hasRec?a.rec:0,iss=a.iss;let akhir,awal;
+    if(a.hasStock){akhir=a.stock;awal=prev?prev.akhir:akhir-rec+iss}else{awal=prev?prev.akhir:(old.awal||0);akhir=awal+rec-iss}
+    const pend=S.boeOnly&&S.boeOnly[ym];const b=W.boe[ym]>0?W.boe[ym]:pend||old.boe;M[ym]={awal,terima:rec,keluar:iss,akhir,fuel:old.fuel||0,boe:b??null,boeDummy:W.boe[ym]>0||pend?false:!!old.boeDummy}}
+  return M}
+function wizSum(){
+  const ms=wizMonths(),bo=Object.keys(W.boe).filter(k=>W.boe[k]>0).sort();$("wSave").disabled=!ms.length&&!bo.length;
+  if(!ms.length){$("wR4").innerHTML=bo.length?`<p class="note" style="margin:0">Hanya produksi yang diperbarui: ${bo.length} bulan (${lab(bo[0])} – ${lab(bo[bo.length-1])}). Bulan yang belum punya data MC.9 disimpan dulu dan dipakai otomatis saat MC.9-nya diunggah.</p>`:'<p class="note" style="margin:0">Hasil TOR dan MP/P muncul setelah file MC.9 terbaca.</p>';$("wS4").classList.toggle("done",!!bo.length);return}
+  const M=wizBuild();const last=ms[ms.length-1];
+  const rows=ms.map(ym=>{const c=calc(ym,M),o=S.months[ym];return `<tr><td>${lab(ym)}${o?' <span class="tag ov">timpa</span>':' <span class="tag">baru</span>'}</td><td>${rp(M[ym].akhir)}</td><td>${rp(M[ym].keluar)}</td><td>${M[ym].boe>0?nf(M[ym].boe,0)+(M[ym].boeDummy?' <span class="tag ov">dummy</span>':""):'<span class="bad">kosong</span>'}</td><td>${c.full?nf(c.tor):"–"}${o&&calc(ym).tor!=null&&c.full?` <span class="note">(sblm ${nf(calc(ym).tor)})</span>`:""}</td><td>${c.mppY!=null?nf(c.mppY):"–"}</td></tr>`}).join("");
+  const c=calc(last,M),T=+S.set.target||2;
+  $("wR4").innerHTML=`<div class="sumres"><div><span>TOR ${lab(last)}</span><b class="${c.tor!=null&&c.tor<TOR_MIN?"bad":"ok"}">${nf(c.tor)}</b><span>batas ≥ ${nf(TOR_MIN,1)}</span></div><div><span>MP/P ${lab(last)}</span><b class="${c.mppY!=null&&c.mppY>T?"bad":"ok"}">${c.mppY!=null?nf(c.mppY):"–"}</b><span>US$/BOE · baseline ${nf(T)}</span></div><div><span>Jendela</span><b style="font-size:16px">${lab(c.list[0])} – ${lab(last)}</b><span>${c.n} bulan${c.full?"":" (belum lengkap)"}</span></div></div><div class="scroll res"><table><thead><tr><th>Bulan</th><th>Stok akhir</th><th>Issued</th><th>Produksi BOE</th><th>TOR</th><th>MP/P</th></tr></thead><tbody>${rows}</tbody></table></div>${ms.some(ym=>!(M[ym].boe>0)||M[ym].boeDummy)?'<p class="note" style="margin:6px 0 0">Produksi belum diisi untuk sebagian bulan: data tetap bisa disimpan, MP/P menyusul setelah produksi diisi.</p>':""}`;
+  $("wS4").classList.add("done")}
+function openWiz(){W.mc={};W.boe={};W.files=[];W.mode=1;$("wR1").innerHTML="";$("wR2").innerHTML="";$("wMsg").textContent="";$("wF1").value="";$("wF2").value="";
+  const pm=ymAdd(curYM,-1).split("-");$("wEx").textContent=pm[1]+"."+pm[0];setMode(1);
+  document.querySelectorAll("#wiz .st").forEach(e=>e.classList.remove("done"));wizP1();wizSum();$("wiz").hidden=false;try{parent.scrollTo(0,0)}catch(e){};$("wDrop1").focus()}
+function setMode(m){W.mode=m;$("wPm1").setAttribute("aria-pressed",m===1);$("wPm2").setAttribute("aria-pressed",m===2);$("wP1").hidden=m!==1;$("wP2").hidden=m!==2}
+$("wPm1").onclick=()=>setMode(1);$("wPm2").onclick=()=>setMode(2);
+const dropWire=(dz,inp,fn)=>{$(dz).onclick=()=>$(inp).click();$(dz).onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();$(inp).click()}};
+  $(dz).ondragover=e=>{e.preventDefault();$(dz).classList.add("on")};$(dz).ondragleave=()=>$(dz).classList.remove("on");
+  $(dz).ondrop=e=>{e.preventDefault();$(dz).classList.remove("on");fn([...e.dataTransfer.files])};$(inp).onchange=e=>{fn([...e.target.files]);e.target.value=""}};
+dropWire("wDrop1","wF1",fs=>wizFiles1(fs));dropWire("wDrop2","wF2",fs=>fs[0]&&wizFile2(fs[0]));
+$("wiz").addEventListener("input",e=>{const t=e.target;
+  if(t.dataset.wboe){const ym=t.dataset.wboe,v=num(t.value);W.boe[ym]=isFinite(v)&&v>0?v:undefined;const i=$("wiz").querySelector(`[data-wbpdi="${ym}"]`);if(i)i.value=W.boe[ym]?Math.round(W.boe[ym]/dim(ym)):"";const n=$("wiz").querySelector(`[data-wbpd="${ym}"]`);if(n)n.textContent=W.boe[ym]?dim(ym)+" hari":"";wizS3();wizSum()}
+  if(t.dataset.wbpdi){const ym=t.dataset.wbpdi,v=num(t.value);W.boe[ym]=isFinite(v)&&v>0?Math.round(v*dim(ym)):undefined;const i=$("wiz").querySelector(`[data-wboe="${ym}"]`);if(i)i.value=W.boe[ym]||"";const n=$("wiz").querySelector(`[data-wbpd="${ym}"]`);if(n)n.textContent=W.boe[ym]?"= "+nf(W.boe[ym],0)+" BOE ("+dim(ym)+" hari)":"";wizS3();wizSum()}});
+$("wiz").addEventListener("change",e=>{const t=e.target;if(t.dataset.wym){const x=W.files[+t.dataset.wym];x.ym=/^\d{4}-\d{2}$/.test(t.value)?t.value:null;wizR1()}});
+$("wiz").addEventListener("click",e=>{const b=e.target.closest("[data-wdel]");if(b){W.files.splice(+b.dataset.wdel,1);wizR1()}});
+$("wCancel").onclick=()=>{$("wiz").hidden=true};$("wiz").addEventListener("keydown",e=>{if(e.key==="Escape")$("wiz").hidden=true});
+$("wAdv").onclick=()=>{$("wiz").hidden=true;openUp("mc9")};
+$("wSave").onclick=()=>{const ms=wizMonths();
+  if(!ms.length){const bo=Object.keys(W.boe).filter(k=>W.boe[k]>0);if(!bo.length)return;
+    for(const ym of bo){if(S.months[ym])S.months[ym]={...S.months[ym],boe:Math.round(W.boe[ym]),boeDummy:false};else{S.boeOnly=S.boeOnly||{};S.boeOnly[ym]=Math.round(W.boe[ym])}}
+    lsSave();$("wiz").hidden=true;render();toast(`Produksi ${bo.length} bulan tersimpan.`);return}
+  const M=wizBuild();
+  for(const ym of new Set([...ms,...Object.keys(W.boe).filter(k=>W.boe[k]>0&&S.months[k])]))S.months[ym]=M[ym];
+  if(S.boeOnly)for(const ym of ms)delete S.boeOnly[ym];
+  lsSave();sel=ms[ms.length-1];$("wiz").hidden=true;render();toast(`${ms.length} bulan tersimpan: ${ms.map(lab).join(", ")}.`)};
+
+/* ---------- events ---------- */
+$("upWiz").onclick=openWiz;$("upMc9").onclick=()=>openUp("mc9");$("upBoe").onclick=()=>openUp("boe");$("upTpl").onclick=()=>openUp("tpl");
+$("mCancel").onclick=closeUp;$("mSave").onclick=doSave;
+$("modal").addEventListener("keydown",e=>{if(e.key==="Escape")closeUp()});
+$("file").onchange=e=>{const f=e.target.files[0];if(f)onFile(f)};
+$("selM").onchange=e=>{sel=e.target.value;render()};
+$("selW").onchange=e=>{S.set.win=+e.target.value;saveSet();render()};
+$("selF").onchange=e=>{S.set.fuel=+e.target.value;saveSet();render()};
+$("live").onchange=e=>{const v=num(e.target.value);if(isFinite(v)&&v>0){S.set.live=v;S.set.liveDate=todayS;saveSet();render()}};
+document.addEventListener("click",e=>{
+  const t=e.target.closest("[data-ym]");if(t&&!e.target.matches("input")){sel=t.dataset.ym;render()}});
+document.addEventListener("change",e=>{
+  const b=e.target.dataset?.boe,r=e.target.dataset?.rate;
+  if(b){const v=num(e.target.value);if(!S.months[b]){S.months[b]={...VM[b]};delete S.months[b].virtual}S.months[b].boe=isFinite(v)&&v>0?v:null;S.months[b].boeDummy=false;saveMonth(b);render()}
+  if(r){const v=num(e.target.value);if(isFinite(v)&&v>0)S.rates[r]=v;else delete S.rates[r];saveRate(r);render()}});
+$("copy").onclick=async()=>{const t=[...$("tblM").rows].map(r=>[...r.cells].map(c=>c.querySelector("input")?c.querySelector("input").value:c.textContent.trim()).join("\t")).join("\n");
+  try{await navigator.clipboard.writeText(t);$("copyMsg").textContent="Tersalin, tempel di Excel."}catch(e){$("copyMsg").textContent="Tidak bisa menyalin di sini."}};
+
+/* ---------- boot ---------- */
+lsLoad();
+if(!CAN){document.querySelectorAll(".ed").forEach(b=>b.hidden=true);document.documentElement.classList.add("ro")}
+render();
+toast(BR?(Object.keys(S.months).length?"":(CAN?"Belum ada data. Klik \"Impor data awal\" (TOR.xlsx / bulan.json) atau \"Unggah MC.9\".":"Belum ada data.")):"Mode uji: tidak tersambung ke website.");
+(async()=>{try{const r=await fetch("https://api.frankfurter.dev/v1/latest?from=USD&to=IDR");if(r.ok){const j=await r.json();const v=+j?.rates?.IDR;if(v>0&&(!S.set.liveDate||S.set.liveDate<=String(j.date))){liveAuto={rate:v,date:String(j.date),prev:S.set.live,prevDate:S.set.liveDate};S.set.live=v;S.set.liveDate=String(j.date);render()}}}catch(e){}})();
+const fit=()=>{if(BR&&BR.height)BR.height(document.documentElement.scrollHeight)};new ResizeObserver(fit).observe(document.body);fit();
+new MutationObserver(()=>render()).observe(document.documentElement,{attributes:true,attributeFilter:["data-theme"]});
+}
+</script>
+</body>
+</html>

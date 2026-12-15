@@ -1,0 +1,340 @@
+/*
+ * Notifikasi Telegram — bot mengirim info material KRITIS (Re-Order Point W202, General Material).
+ * Website statis (tanpa server): pengecekan berjalan di browser setiap kali data dimuat / diupload oleh akun
+ * yang punya akses simpan. Material yang sudah dikirim dicatat terenkripsi di data/telegram.js, jadi satu
+ * material hanya dikirim SEKALI saat menjadi KRITIS (dikirim lagi kalau sempat pulih lalu kritis lagi).
+ * Token bot & daftar penerima juga disimpan terenkripsi di file yang sama (bukan di kode / repo publik).
+ */
+(function (root) {
+  'use strict';
+  var PATH = 'data/telegram.js', VAR = 'MW_TG', NOTE = 'Notifikasi Telegram (bot)';
+  var SITE = 'https://irzaarfrida.github.io/WAREHOUSE-JATIBARANG/';
+  var MAXLEN = 3900;
+
+  root.TelegramModule = function (ctx) {
+    var S = ctx.S, esc = ctx.esc;
+    var nf0 = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 });
+    var nf1 = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 1 });
+    var BLN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+    var T = null, busy = false, lastRun = 0, tries = 0;
+
+    function h(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+    function q0(n) { return n == null || !isFinite(n) ? '–' : nf0.format(Math.round(n)); }
+    function q1(n) { return n == null || !isFinite(n) ? '–' : nf1.format(n); }
+    function rp(n) { return n == null || !isFinite(n) ? '–' : 'Rp ' + nf0.format(Math.round(n)); }
+    function fd(s) { if (!s) return '–'; var p = String(s).slice(0, 10).split('-'); return +p[2] + ' ' + BLN[+p[1] - 1] + ' ' + p[0]; }
+    function now() { return new Date().toISOString(); }
+    function empty() { return { token: '', to: [], opt: { kritis: true, reorder: true, pulih: true, ulang: 7 }, sent: {}, log: [] }; }
+
+    async function load(force) {
+      if (!T || force) T = Object.assign(empty(), (await ctx.pass().readJSON(PATH)) || {});
+      T.opt = Object.assign(empty().opt, T.opt || {});
+      return T;
+    }
+    function save(mutate, msg) {
+      return ctx.pass().atomic(PATH, VAR, NOTE, function (cur) { var c = Object.assign(empty(), cur || {}); c.opt = Object.assign(empty().opt, c.opt || {}); return mutate(c) || c; }, msg)
+        .then(function (d) { T = d; return d; });
+    }
+
+    // ---------- kirim ke Telegram ----------
+    // Kirim sebagai form biasa (tanpa header JSON) supaya browser tidak melakukan "preflight" CORS yang ditolak Telegram.
+    function form(params) { var f = new URLSearchParams(); Object.keys(params || {}).forEach(function (k) { var v = params[k]; f.append(k, typeof v === 'object' ? JSON.stringify(v) : String(v)); }); return f; }
+    async function api(token, method, params) {
+      var url = 'https://api.telegram.org/bot' + token + '/' + method;
+      try {
+        var r = await fetch(url, { method: 'POST', body: form(params) });
+        var j = await r.json();
+        if (!j.ok) throw new Error(j.description || ('HTTP ' + r.status));
+        return j.result;
+      } catch (e) {
+        if (method !== 'sendMessage' || !(e instanceof TypeError)) throw e;
+        // balasan tidak bisa dibaca browser: kirim tanpa membaca balasan (pesan tetap terkirim)
+        await fetch(url, { method: 'POST', mode: 'no-cors', body: form(params) });
+        return { opaque: true };
+      }
+    }
+    async function broadcast(D, texts) {
+      var to = (D.to || []).filter(function (x) { return x.on !== false && String(x.id || '').trim(); }), ok = 0, err = [];
+      for (var i = 0; i < to.length; i++) {
+        for (var j = 0; j < texts.length; j++) {
+          try { await api(D.token, 'sendMessage', { chat_id: String(to[i].id).trim(), text: texts[j], parse_mode: 'HTML', disable_web_page_preview: true }); if (j === 0) ok++; }
+          catch (e) { err.push((to[i].name || to[i].id) + ': ' + e.message); break; }
+          await new Promise(function (res) { setTimeout(res, 120); });
+        }
+      }
+      return { ok: ok, total: to.length, err: err };
+    }
+    function chunk(head, lines) {
+      var out = [], cur = head;
+      lines.forEach(function (l) { if ((cur + '\n' + l).length > MAXLEN) { out.push(cur); cur = '<i>(lanjutan)</i>'; } cur += '\n' + l; });
+      out.push(cur); return out;
+    }
+
+    // ---------- isi pesan ----------
+    function dataLine(R) {
+      var sd = (S.idx && S.idx.homeDate) || (S.ds.stock && S.ds.stock.date);
+      return 'Data: stok W202 per ' + fd(sd) + ' · transaksi ZMB51 s.d. ' + fd(R.cut);
+    }
+    function dataStamp(R) { return ((S.idx && S.idx.homeDate) || (S.ds.stock && S.ds.stock.date) || '') + '|' + (R.cut || ''); }
+    // ---------- template pesan (bisa diubah di Pengaturan) ----------
+    // *teks* = tebal, _teks_ = miring, {kode} = diisi otomatis. Baris yang memuat kode kosong otomatis disembunyikan.
+    var TPL = {
+      detail: '{ikon} *MATERIAL {status}* — Re-Order Point W202\n\n*{kimap}*\n{deskripsi}\n\n' +
+        '📦 Stok aktual *{stok}* − reservasi {reservasi} = tersedia *{tersedia} {satuan}*\n' +
+        '🛡 Safety stock {ss} · ROP/Min {rop} · Max {max} {satuan}\n' +
+        '🚚 PO outstanding {po} · tersedia + PO {tersedia_po} {satuan}\n' +
+        '📉 Pemakaian rata-rata {pemakaian} {satuan}/bulan ({basis}) · {tier}\n\n' +
+        '➡ *Qty to be order: {qty_order} {satuan}*\n💰 Estimasi nilai *{nilai_order}* (harga {harga})\n' +
+        '📄 {kontrak}\n🔁 Bisa STO – tersedia {sto}\n✎ Disesuaikan manual: {penyesuaian}\n{catatan}\n\n_{data}_\n🔗 {link}',
+      baris: '{no}. {ikon} *{kimap}* {deskripsi_singkat}\n    tersedia {tersedia} / SS {ss} / ROP {rop} {satuan} → order *{qty_order}* ({nilai_order})\n    {status_lama} sejak {sejak} ({lama_hari} hari)',
+      aktivasi: '📋 *NOTIFIKASI RE-ORDER POINT W202 AKTIF*\nDaftar material yang saat ini {jenis}:\n{jumlah} material ({rincian}) · estimasi order {estimasi}\n_{data}_',
+      baru: '🔴 *{jumlah} MATERIAL BARU {jenis}* — Re-Order Point W202\n{rincian} · estimasi order {estimasi}\n_{data}_',
+      ingat: '⏰ *PENGINGAT {periode} — MASIH {jenis} & PERLU ORDER*\nData sudah diperbarui, tetapi {jumlah} material di bawah ini belum pulih ({rincian}) · estimasi order {estimasi}\n_{data}_',
+      pulih: '🟢 *SUDAH TIDAK {jenis}* — Re-Order Point W202'
+    };
+    var TPL_INFO = [
+      ['detail', 'Pesan detail per material', 'dikirim saat material baru menjadi KRITIS / RE-ORDER'],
+      ['baris', 'Baris daftar material', 'dipakai di pesan ringkasan & pengingat (satu blok per material)'],
+      ['aktivasi', 'Judul pesan aktivasi', 'pengiriman pertama, diikuti daftar material'],
+      ['baru', 'Judul ringkasan material baru', 'bila dalam satu upload ada lebih dari 8 material baru'],
+      ['ingat', 'Judul pengingat ulang', 'pengingat material yang masih kritis / re-order'],
+      ['pulih', 'Judul info pulih', 'diikuti daftar material yang sudah AMAN']];
+    var VARS_M = [['kimap', 'nomor material'], ['deskripsi', 'deskripsi lengkap'], ['deskripsi_singkat', 'deskripsi ≤48 huruf'], ['status', 'KRITIS / RE-ORDER'], ['ikon', '🔴 / 🟠'], ['tier', 'TIER FM'],
+      ['stok', 'stok aktual'], ['reservasi', 'reservasi'], ['tersedia', 'stok tersedia'], ['satuan', 'UoM'], ['ss', 'safety stock'], ['rop', 'ROP/Min'], ['max', 'Max'], ['po', 'PO outstanding'], ['tersedia_po', 'tersedia + PO'],
+      ['pemakaian', 'rata-rata/bulan'], ['basis', 'basis pemakaian'], ['qty_order', 'qty to be order'], ['nilai_order', 'estimasi nilai (Rp)'], ['harga', 'harga satuan'], ['oa', 'nomor OA'], ['vendor', 'vendor'], ['sisa_kontrak', 'sisa nilai kontrak'],
+      ['kontrak', 'OA + vendor + sisa, atau "Belum ada kontrak"'], ['sto', 'W201/W204 bila bisa STO'], ['penyesuaian', 'catatan adjust manual'], ['catatan', 'catatan sistem'], ['link', 'tautan ke web'], ['data', 'tanggal data'],
+      ['no', 'nomor urut (daftar)'], ['sejak', 'tanggal mulai kritis (pengingat)'], ['lama_hari', 'lama kritis (pengingat)'], ['status_lama', 'status (pengingat)']];
+    var VARS_H = [['jumlah', 'jumlah material'], ['rincian', '🔴 n KRITIS · 🟠 n RE-ORDER'], ['estimasi', 'total estimasi order'], ['jenis', 'KRITIS / RE-ORDER'], ['periode', 'MINGGUAN, dst.'], ['data', 'tanggal data']];
+
+    function tplOf(D, k) { var t = D && D.tpl && D.tpl[k]; return t && String(t).trim() ? t : TPL[k]; }
+    function fillT(tpl, v, raw) {
+      return String(tpl).replace(/\r/g, '').split('\n').map(function (line) {
+        var keys = [], bad = false;
+        line.replace(/\{([a-z_]+)\}/g, function (m0, k) { if (k in v) { keys.push(k); if (v[k] === '' || v[k] == null) bad = true; } return m0; });
+        if (bad) return null;
+        var tok = [];
+        var t = line.replace(/\{([a-z_]+)\}/g, function (m0, k) { if (!(k in v)) return m0; tok.push(raw && raw[k] ? v[k] : h(v[k])); return '\u0001' + (tok.length - 1) + '\u0002'; });
+        t = h(t).replace(/\*([^*\n]+)\*/g, '<b>$1</b>').replace(/(^|[\s(])_([^_\n]+)_(?=$|[\s).,:;!?])/g, '$1<i>$2</i>');
+        return t.replace(/\u0001(\d+)\u0002/g, function (m0, n) { return tok[+n]; });
+      }).filter(function (l) { return l !== null; }).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+    }
+    function varsM(r, R, extra) {
+      var link = '<a href="' + SITE + '#/rop-cek/' + encodeURIComponent(r.m) + '">Buka Analisis Pergerakan Material</a>';
+      var v = {
+        kimap: r.m, deskripsi: r.d || '', deskripsi_singkat: String(r.d || '').slice(0, 48), status: r.status, ikon: r.status === 'KRITIS' ? '🔴' : '🟠', tier: r.tier || '',
+        stok: q0(r.stock), reservasi: q0(r.res), tersedia: q0(r.avail), satuan: r.u || '', ss: q1(r.rSs), rop: q0(r.rRop), max: q0(r.rMax), po: q0(r.poOut), tersedia_po: q0(r.availPO),
+        pemakaian: q1(r.rAvg), basis: r.basis || '', qty_order: q0(r.qtyOrder), nilai_order: r.price > 0 ? rp(r.valOrder) : '', harga: r.price > 0 ? rp(r.price) : '',
+        oa: r.oa || '', vendor: r.vendor || '', sisa_kontrak: r.oa && r.sisa != null ? rp(r.sisa) : '',
+        kontrak: r.oa ? 'OA ' + r.oa + (r.vendor ? ' – ' + r.vendor : '') + (r.sisa != null ? ' · sisa nilai ' + rp(r.sisa) : '') : 'Belum ada kontrak / OA',
+        sto: r.sto ? 'W201: ' + q0(r.w201) + ' · W204: ' + q0(r.w202) + ' ' + (r.u || '') : '', penyesuaian: r.adj ? (r.adj.note || 'ya') : '',
+        catatan: (r.notes || []).slice(0, 3).map(function (n) { return '• ' + n; }).join('\n'), link: link, data: dataLine(R), no: '', sejak: '', lama_hari: '', status_lama: ''
+      };
+      return Object.assign(v, extra || {});
+    }
+    var RAW = { link: true };
+    function detailMsg(r, R, D) { return fillT(tplOf(D, 'detail'), varsM(r, R), RAW); }
+    function varsH(list, R, D, more) {
+      var nk = list.filter(function (r) { return r.status === 'KRITIS'; }).length;
+      return Object.assign({ jumlah: String(list.length), rincian: '🔴 ' + nk + ' KRITIS · 🟠 ' + (list.length - nk) + ' RE-ORDER', estimasi: rp(list.reduce(function (a, r) { return a + (r.valOrder || 0); }, 0)),
+        jenis: D.opt.reorder !== false ? 'KRITIS / RE-ORDER' : 'KRITIS', periode: '', data: dataLine(R) }, more || {});
+    }
+    function listMsgs(list, R, D, key, more, sentMap) {
+      list = list.slice().sort(function (a, b) { return (a.status === 'KRITIS' ? 0 : 1) - (b.status === 'KRITIS' ? 0 : 1); });
+      var head = fillT(tplOf(D, key), varsH(list, R, D, more), RAW) + '\n';
+      var lines = list.map(function (r, i) {
+        var s = sentMap && sentMap[r.m], ex = { no: String(i + 1) };
+        if (s && s.since) { ex.sejak = fd(s.since); ex.lama_hari = String(Math.max(1, Math.round((Date.now() - Date.parse(s.since)) / 864e5))); ex.status_lama = r.status === 'KRITIS' ? 'kritis' : 're-order'; }
+        return fillT(tplOf(D, 'baris'), varsM(r, R, ex), RAW);
+      });
+      var out = chunk(head, lines);
+      out[out.length - 1] += '\n\n🔗 <a href="' + SITE + '#/rop">Buka Notifikasi Re-Order Point</a>';
+      return out;
+    }
+    function watched(R, D) {
+      var want = { 'KRITIS': D.opt.kritis !== false, 'RE-ORDER': D.opt.reorder !== false };
+      return (R.rutin || []).filter(function (r) { return want[r.status]; });
+    }
+
+    // ---------- pengecekan otomatis ----------
+    async function check(opts) {
+      opts = opts || {};
+      if (busy || !S.user || !ctx.canWrite()) return null;
+      if (!opts.force && Date.now() - lastRun < 60e3) return null;
+      var R = ctx.rop();
+      if (!R) return null;
+      if (R.basis && R.basis.state === 'loading') { if (tries++ < 12) setTimeout(function () { check(opts); }, 5000); return null; }
+      tries = 0; busy = true; lastRun = Date.now();
+      try {
+        var D = await load(true);
+        if (!D.token || !(D.to || []).some(function (x) { return x.on !== false && x.id; })) return null;
+        var list = watched(R, D), cur = {}; list.forEach(function (r) { cur[r.m] = r; });
+        var isFirst = !D.init;
+        var fresh = list.filter(function (r) { var s = D.sent[r.m]; return !s || s.st !== r.status; });
+        var gone = Object.keys(D.sent).filter(function (m) { return !cur[m]; });
+        var stamp = dataStamp(R), days = +D.opt.ulang || 0;
+        var due = function (s, r) { return days > 0 && s && s.st === r.status && r.qtyOrder > 0 && s.ds && s.ds !== stamp && Date.now() - Date.parse(s.at) >= days * 864e5 - 36e5; };
+        var remind = list.filter(function (r) { return due(D.sent[r.m], r); });
+        if (!fresh.length && !gone.length && !remind.length && !isFirst) return { sent: 0 };
+        // kunci dulu di repo (supaya 2 orang yang membuka web bersamaan tidak mengirim dobel), baru kirim
+        var toSend = [], toPulih = [], toRemind = [], wasFirst = false;
+        await save(function (c) {
+          wasFirst = !c.init;
+          toSend = list.filter(function (r) { var s = c.sent[r.m]; return !s || s.st !== r.status; });
+          toPulih = Object.keys(c.sent).filter(function (m) { return !cur[m]; }).map(function (m) { return { m: m, d: c.sent[m].d, st: c.sent[m].st, r: R.byM[m] }; });
+          toPulih.forEach(function (x) { delete c.sent[x.m]; });
+          toRemind = list.filter(function (r) { return due(c.sent[r.m], r); });
+          toRemind.forEach(function (r) { var s = c.sent[r.m]; s.at = now(); s.ds = stamp; s.n = (s.n || 1) + 1; });
+          toSend.forEach(function (r) { c.sent[r.m] = { st: r.status, at: now(), since: now(), ds: stamp, d: r.d }; });
+          // entri lama (sebelum fitur pengingat) diberi cap data agar ikut dihitung
+          Object.keys(c.sent).forEach(function (m) { if (!c.sent[m].ds) c.sent[m].ds = stamp; if (!c.sent[m].since) c.sent[m].since = c.sent[m].at; });
+          c.init = c.init || now();
+          return c;
+        }, 'Telegram: ' + (isFirst ? 'aktivasi' : fresh.length + ' material baru' + (remind.length ? ', ' + remind.length + ' pengingat' : '')) + ' (' + S.user.name + ')');
+        var texts = [];
+        if (wasFirst) texts = texts.concat(listMsgs(toSend, R, D, 'aktivasi'));
+        else if (toSend.length > 8) texts = texts.concat(listMsgs(toSend, R, D, 'baru'));
+        else toSend.forEach(function (r) { texts.push(detailMsg(r, R, D)); });
+        if (D.opt.pulih && toPulih.length && !wasFirst) {
+          texts = texts.concat(chunk(fillT(tplOf(D, 'pulih'), varsH([], R, D), RAW), toPulih.map(function (x) {
+            var r = x.r; return '• <b>' + h(x.m) + '</b> ' + h(String(x.d || '').slice(0, 48)) + (r ? ' → ' + h(r.status || 'non-FM') + ', tersedia ' + q0(r.avail) + ' ' + h(r.u || '') : '');
+          })));
+        }
+        if (toRemind.length && !wasFirst) texts = texts.concat(listMsgs(toRemind, R, D, 'ingat', { periode: { 3: '3 HARIAN', 7: 'MINGGUAN', 14: '2 MINGGUAN', 30: 'BULANAN' }[days] || days + ' HARIAN' }, T.sent || {}));
+        if (!texts.length) return { sent: 0 };
+        var res = await broadcast(T, texts);
+        await save(function (c) { c.log = [[now(), (wasFirst ? 'Aktivasi: ' : '') + toSend.length + ' material' + (toRemind.length ? ', ' + toRemind.length + ' pengingat' : '') + (toPulih.length ? ', ' + toPulih.length + ' pulih' : '') + ' → ' + res.ok + '/' + res.total + ' penerima' + (res.err.length ? ' · gagal: ' + res.err.join('; ') : '')]].concat(c.log || []).slice(0, 40); return c; }, 'Telegram: log kirim (' + S.user.name + ')');
+        if (res.ok) ctx.toast('Telegram: ' + (toSend.length + toRemind.length) + ' material dikirim ke ' + res.ok + ' penerima');
+        return { sent: toSend.length + toRemind.length, baru: toSend.length, ingat: toRemind.length, res: res };
+      } catch (e) { console.warn('Telegram check', e); return null; }
+      finally { busy = false; }
+    }
+
+    // ---------- kartu Pengaturan (Owner) ----------
+    function card() {
+      return '<div class="card card-pad" style="margin-top:16px" id="tgCard"><h4 class="section-title">Notifikasi Telegram (bot)</h4>' +
+        '<p class="muted small" style="margin-top:0">Bot mengirim info detail ke Telegram saat material General Material menjadi <b>KRITIS</b> atau <b>RE-ORDER</b> (sekali per material / saat statusnya berubah; dikirim lagi bila sempat pulih lalu kritis lagi). Dicek otomatis setiap web dibuka / data diupload oleh akun yang punya akses simpan. Token & penerima tersimpan terenkripsi.</p>' +
+        '<div id="tgBody" class="small muted">Memuat…</div></div>';
+    }
+    async function fill() {
+      var box = document.getElementById('tgBody'); if (!box) return;
+      var D;
+      try { D = await load(true); } catch (e) { box.textContent = 'Gagal memuat: ' + e.message; return; }
+      var rows = (D.to || []).map(function (x, i) {
+        return '<tr><td><input class="input sm" data-tg-name="' + i + '" value="' + esc(x.name || '') + '" placeholder="Nama"></td><td><input class="input sm mono" data-tg-id="' + i + '" value="' + esc(x.id || '') + '" placeholder="chat ID, mis. 123456789 atau -100…"></td>' +
+          '<td style="text-align:center"><input type="checkbox" data-tg-on="' + i + '"' + (x.on !== false ? ' checked' : '') + '></td><td><button class="btn sm" data-tg-del="' + i + '">Hapus</button></td></tr>';
+      }).join('');
+      var nSent = Object.keys(D.sent || {}).length;
+      box.className = '';
+      box.innerHTML =
+        '<ol class="small" style="margin:0 0 12px;padding-left:18px;line-height:1.7">' +
+        '<li>Di Telegram buka <b>@BotFather</b> → <span class="mono">/newbot</span> → beri nama (mis. <i>Warehouse Jatibarang Bot</i>) → salin <b>token</b> dan tempel di bawah.</li>' +
+        '<li>Setiap penerima membuka bot tersebut dan menekan <b>Start</b> (atau tambahkan bot ke <b>grup Telegram</b> tim, lalu kirim 1 pesan di grup).</li>' +
+        '<li>Klik <b>Cari penerima</b> → pilih nama yang muncul. Telegram tidak bisa mengirim ke nomor HP langsung; yang dipakai <b>chat ID</b> orang/grup yang sudah Start bot.</li>' +
+        '<li>Klik <b>Kirim pesan uji</b>, pastikan pesan masuk, lalu <b>Simpan</b>. Pengiriman pertama berisi daftar semua material yang saat ini KRITIS & RE-ORDER.</li></ol>' +
+        '<div style="display:grid;grid-template-columns:minmax(260px,1fr) 1fr;gap:14px;max-width:820px;align-items:end"><label class="small" style="display:flex;flex-direction:column;gap:4px"><b>Token bot</b><input class="input sm mono" style="width:100%" id="tgToken" type="password" autocomplete="off" placeholder="' + (D.token ? 'tersimpan — kosongkan bila tidak diganti' : '123456789:AA…') + '"></label>' +
+        '<div class="small"><b>Kirim untuk</b><div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:8px"><label><input type="checkbox" id="tgOptK"' + (D.opt.kritis !== false ? ' checked' : '') + '> KRITIS</label><label><input type="checkbox" id="tgOptR"' + (D.opt.reorder !== false ? ' checked' : '') + '> RE-ORDER</label><label><input type="checkbox" id="tgOptP"' + (D.opt.pulih ? ' checked' : '') + '> info saat pulih</label></div></div>' +
+        '<label class="small" style="display:flex;flex-direction:column;gap:4px;grid-column:1/-1"><b>Pengingat ulang material yang masih kritis / re-order</b><span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><select class="input sm" id="tgUlang" style="width:auto">' + [[0, 'Tidak'], [3, 'Setiap 3 hari'], [7, 'Setiap 1 minggu'], [14, 'Setiap 2 minggu'], [30, 'Setiap 1 bulan']].map(function (o) { return '<option value="' + o[0] + '"' + (+D.opt.ulang === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select><span class="muted">dikirim bila sudah lewat jangka waktu tsb, <b>ada data baru</b> diupload, dan material masih kritis / re-order dengan qty to be order &gt; 0</span></span></label></div>' +
+        '<div class="table-wrap" style="margin-top:10px"><table class="grid"><thead><tr><th>Penerima</th><th>Chat ID</th><th style="text-align:center">Aktif</th><th></th></tr></thead><tbody id="tgRows">' + (rows || '<tr><td colspan="4" class="muted small">Belum ada penerima.</td></tr>') + '</tbody></table></div>' +
+        tplSection(D) +
+        '<div class="toolbar" style="margin-top:10px;flex-wrap:wrap;gap:8px"><button class="btn sm" id="tgAdd">+ Tambah baris</button><button class="btn sm" id="tgFind">Cari penerima (yang sudah Start bot)</button><button class="btn sm" id="tgTest">Kirim pesan uji</button><span class="spacer"></span><button class="btn sm" id="tgNow">Cek &amp; kirim sekarang</button><button class="btn primary sm" id="tgSave">Simpan</button></div>' +
+        '<div id="tgFound" class="small" style="margin-top:8px"></div><div id="tgMsg" class="small" style="margin-top:6px"></div>' +
+        '<div class="small muted" style="margin-top:10px">Status: ' + (D.init ? 'aktif sejak ' + fd(D.init) + ' · ' + nSent + ' material sedang tercatat ' + (D.opt.reorder !== false ? 'kritis/re-order' : 'kritis') : 'belum aktif (belum pernah kirim)') + ' · <a href="#" id="tgReset">ulangi dari awal</a></div>' +
+        ((D.log || []).length ? '<details style="margin-top:8px"><summary class="small" style="cursor:pointer;font-weight:700">Riwayat kirim</summary><div class="small" style="margin-top:6px">' + D.log.slice(0, 20).map(function (l) { return '<div>' + esc(fd(l[0])) + ' ' + esc(String(l[0]).slice(11, 16)) + ' — ' + esc(l[1]) + '</div>'; }).join('') + '</div></details>' : '');
+      bind(box, D);
+    }
+    function tplSection(D) {
+      var chips = function (arr) { return arr.map(function (x) { return '<code class="tg-var" data-tg-ins="{' + x[0] + '}" title="' + esc(x[1]) + ' — klik untuk menyisipkan" style="cursor:pointer;display:inline-block;margin:2px;padding:1px 6px;border-radius:6px;background:var(--surface-2,#eef1f6);font-size:11.5px">{' + x[0] + '}</code>'; }).join(''); };
+      var cust = Object.keys(D.tpl || {}).filter(function (k) { return D.tpl[k] && D.tpl[k] !== TPL[k]; }).length;
+      return '<details id="tgTpl" style="margin-top:12px;border:1px solid var(--line,#e3e7ee);border-radius:10px;padding:8px 12px"><summary style="cursor:pointer;font-weight:700" class="small">✎ Template pesan' + (cust ? ' <span class="muted">(' + cust + ' diubah)</span>' : '') + '</summary>' +
+        '<p class="small muted" style="margin:8px 0">Tulis <b>*teks*</b> untuk tebal, <b>_teks_</b> untuk miring. <b>{kode}</b> diisi otomatis — klik kode untuk menyisipkannya di kotak yang sedang aktif. Baris yang memuat kode kosong (mis. harga belum ada, tidak bisa STO) otomatis tidak ditampilkan. Kosongkan kotak atau klik <i>Default</i> untuk kembali ke template awal. Klik <b>Simpan</b> di bawah untuk menerapkan.</p>' +
+        '<div class="small"><b>Kode material:</b> ' + chips(VARS_M) + '</div><div class="small" style="margin-top:4px"><b>Kode judul ringkasan:</b> ' + chips(VARS_H) + '</div>' +
+        '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:12px;margin-top:10px">' + TPL_INFO.map(function (t) {
+          return '<div><div class="small" style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><span><b>' + t[1] + '</b> <span class="muted">— ' + t[2] + '</span></span><a href="#" data-tg-def="' + t[0] + '">Default</a></div>' +
+            '<textarea class="input mono" data-tg-tpl="' + t[0] + '" rows="' + Math.min(18, TPL[t[0]].split('\n').length + 1) + '" style="width:100%;font-size:12px;line-height:1.45;margin-top:4px;resize:vertical">' + esc(tplOf(D, t[0])) + '</textarea></div>';
+        }).join('') + '</div>' +
+        '<div class="toolbar" style="margin-top:8px;gap:8px;flex-wrap:wrap"><button class="btn sm" id="tgPrev">Pratinjau</button><button class="btn sm" id="tgPrevSend">Kirim contoh ke penerima</button><span class="small muted">memakai material KRITIS / RE-ORDER teratas saat ini</span></div>' +
+        '<div id="tgPrevBox" style="display:none;margin-top:8px;gap:12px;grid-template-columns:repeat(auto-fit,minmax(320px,1fr))"></div></details>';
+    }
+    function readTpl(box) {
+      var o = {}; box.querySelectorAll('[data-tg-tpl]').forEach(function (el) { var k = el.getAttribute('data-tg-tpl'), v = el.value.replace(/\r/g, ''); if (v.trim() && v !== TPL[k]) o[k] = v; });
+      return o;
+    }
+    function samples(box, D) {
+      var R = ctx.rop(); if (!R) return null;
+      var Dx = Object.assign({}, D, { tpl: readTpl(box), opt: D.opt });
+      var list = watched(R, Dx).slice().sort(function (a, b) { return (a.status === 'KRITIS' ? 0 : 1) - (b.status === 'KRITIS' ? 0 : 1); });
+      if (!list.length) list = (R.rutin || []).slice(0, 3);
+      if (!list.length) return null;
+      var few = list.slice(0, 3), since = {}; few.forEach(function (r) { since[r.m] = { since: new Date(Date.now() - 9 * 864e5).toISOString() }; });
+      return [['Pesan detail', detailMsg(list[0], R, Dx)], ['Ringkasan aktivasi (contoh 3 material)', listMsgs(few, R, Dx, 'aktivasi')[0]],
+        ['Pengingat', listMsgs(few, R, Dx, 'ingat', { periode: 'MINGGUAN' }, since)[0]]];
+    }
+    function readForm(box, D) {
+      var to = []; box.querySelectorAll('[data-tg-id]').forEach(function (el) { var i = el.getAttribute('data-tg-id'); to.push({ name: box.querySelector('[data-tg-name="' + i + '"]').value.trim(), id: el.value.trim(), on: box.querySelector('[data-tg-on="' + i + '"]').checked }); });
+      var tk = box.querySelector('#tgToken').value.trim();
+      return { token: tk || D.token, to: to.filter(function (x) { return x.id || x.name; }), opt: { kritis: box.querySelector('#tgOptK').checked, reorder: box.querySelector('#tgOptR').checked, pulih: box.querySelector('#tgOptP').checked, ulang: +box.querySelector('#tgUlang').value }, tpl: readTpl(box) };
+    }
+    function msg(box, t, bad) { var m = box.querySelector('#tgMsg'); m.innerHTML = t; m.style.color = bad ? 'var(--bad)' : ''; }
+    function bind(box, D) {
+      var addRow = function (name, id) {
+        var tb = box.querySelector('#tgRows'), i = tb.querySelectorAll('[data-tg-id]').length + Math.floor(Math.random() * 1e6);
+        if (!tb.querySelector('[data-tg-id]')) tb.innerHTML = '';
+        tb.insertAdjacentHTML('beforeend', '<tr><td><input class="input sm" data-tg-name="' + i + '" value="' + esc(name || '') + '" placeholder="Nama"></td><td><input class="input sm mono" data-tg-id="' + i + '" value="' + esc(id || '') + '" placeholder="chat ID"></td><td style="text-align:center"><input type="checkbox" data-tg-on="' + i + '" checked></td><td><button class="btn sm" data-tg-del="' + i + '">Hapus</button></td></tr>');
+      };
+      box.querySelector('#tgAdd').onclick = function () { addRow('', ''); };
+      var lastTa = null;
+      box.querySelectorAll('[data-tg-tpl]').forEach(function (ta) { ta.addEventListener('focus', function () { lastTa = ta; }); });
+      box.querySelectorAll('[data-tg-ins]').forEach(function (c) { c.addEventListener('mousedown', function (e) { e.preventDefault(); }); c.onclick = function () {
+        var ta = lastTa || box.querySelector('[data-tg-tpl="detail"]'), k = c.getAttribute('data-tg-ins'), a = ta.selectionStart, b = ta.selectionEnd;
+        ta.value = ta.value.slice(0, a) + k + ta.value.slice(b); ta.focus(); ta.selectionStart = ta.selectionEnd = a + k.length; }; });
+      box.querySelectorAll('[data-tg-def]').forEach(function (a) { a.onclick = function (e) { e.preventDefault(); box.querySelector('[data-tg-tpl="' + a.getAttribute('data-tg-def') + '"]').value = TPL[a.getAttribute('data-tg-def')]; }; });
+      box.querySelector('#tgPrev').onclick = function () {
+        var pv = box.querySelector('#tgPrevBox'), sm = samples(box, D);
+        pv.style.display = 'grid';
+        pv.innerHTML = sm ? sm.map(function (x) { return '<div><div class="small muted" style="margin-bottom:4px">' + esc(x[0]) + '</div><div class="small" style="white-space:pre-wrap;background:#eef3f8;border-radius:12px;padding:10px 12px;line-height:1.5;max-height:420px;overflow:auto">' + x[1] + '</div></div>'; }).join('') : '<div class="small muted">Data Re-Order Point belum siap.</div>';
+      };
+      box.querySelector('#tgPrevSend').onclick = async function () {
+        var f = readForm(box, D), sm = samples(box, D);
+        if (!f.token || !f.to.length) { msg(box, 'Isi token dan minimal satu penerima.', true); return; }
+        if (!sm) { msg(box, 'Data Re-Order Point belum siap.', true); return; }
+        msg(box, 'Mengirim contoh…');
+        var res = await broadcast(f, ['🧪 <i>Contoh template — bukan notifikasi sungguhan</i>'].concat(sm.map(function (x) { return x[1]; })));
+        msg(box, res.err.length ? 'Sebagian gagal: ' + esc(res.err.join('; ')) : 'Contoh terkirim ke ' + res.ok + ' penerima.', !!res.err.length);
+      };
+      box.addEventListener('click', function (e) { var b = e.target.closest('[data-tg-del]'); if (b) b.closest('tr').remove(); });
+      box.querySelector('#tgFind').onclick = async function () {
+        var f = readForm(box, D), out = box.querySelector('#tgFound');
+        if (!f.token) { msg(box, 'Isi token bot dulu.', true); return; }
+        out.textContent = 'Mencari…';
+        try {
+          var up = await api(f.token, 'getUpdates', { limit: 100 }), seen = {};
+          (up || []).forEach(function (u) { var m = u.message || u.channel_post || u.my_chat_member || {}; var c = m.chat; if (!c) return; seen[c.id] = c.title || [c.first_name, c.last_name].filter(Boolean).join(' ') + (c.username ? ' (@' + c.username + ')' : ''); });
+          var ks = Object.keys(seen);
+          out.innerHTML = ks.length ? 'Klik untuk menambahkan: ' + ks.map(function (k) { return '<button class="btn sm" data-tg-pick="' + esc(k) + '" data-name="' + esc(seen[k]) + '">' + esc(seen[k]) + ' · <span class="mono">' + esc(k) + '</span></button>'; }).join(' ') : 'Belum ada yang menekan Start / mengirim pesan ke bot dalam 24 jam terakhir. Minta penerima membuka bot lalu tekan Start, kemudian klik lagi.';
+          out.querySelectorAll('[data-tg-pick]').forEach(function (b) { b.onclick = function () { addRow(b.getAttribute('data-name'), b.getAttribute('data-tg-pick')); b.disabled = true; }; });
+        } catch (e) { out.innerHTML = '<span style="color:var(--bad)">Gagal membaca daftar dari Telegram (' + esc(e.message) + ').</span> Alternatif: penerima membuka <b>@userinfobot</b> di Telegram untuk melihat chat ID-nya, lalu isi manual.'; }
+      };
+      box.querySelector('#tgTest').onclick = async function () {
+        var f = readForm(box, D);
+        if (!f.token || !f.to.length) { msg(box, 'Isi token dan minimal satu penerima.', true); return; }
+        msg(box, 'Mengirim…');
+        var res = await broadcast(f, ['✅ <b>Tes notifikasi Warehouse Jatibarang</b>\nBot terhubung. Info material KRITIS & RE-ORDER (Re-Order Point W202) akan dikirim ke sini.\n<i>Dikirim oleh ' + h(S.user.name) + '</i>']);
+        msg(box, res.err.length ? 'Sebagian gagal: ' + esc(res.err.join('; ')) : 'Terkirim ke ' + res.ok + ' penerima — cek Telegram masing-masing. (Bila browser membatasi, pesan tetap terkirim tetapi status tidak bisa dibaca.)', !!res.err.length);
+      };
+      box.querySelector('#tgSave').onclick = async function () {
+        var f = readForm(box, D);
+        if (!f.token) { msg(box, 'Token bot wajib diisi.', true); return; }
+        msg(box, 'Menyimpan…');
+        try { await save(function (c) { c.token = f.token; c.to = f.to; c.opt = f.opt; c.tpl = f.tpl; return c; }, 'Telegram: pengaturan bot (' + S.user.name + ')'); msg(box, 'Tersimpan. Pengecekan material KRITIS berjalan…'); var r = await check({ force: true }); fill(); if (r && r.sent) ctx.toast('Telegram aktif: ' + r.sent + ' material dikirim'); }
+        catch (e) { msg(box, 'Gagal menyimpan: ' + esc(e.message), true); }
+      };
+      box.querySelector('#tgNow').onclick = async function () { msg(box, 'Memeriksa…'); var r = await check({ force: true }); msg(box, r == null ? 'Belum bisa memeriksa (token/penerima belum ada atau data ROP belum siap).' : r.sent ? r.sent + ' material dikirim' + (r.ingat ? ' (' + r.ingat + ' pengingat)' : '') + '.' : 'Tidak ada material KRITIS baru / jatuh tempo pengingat sejak pengiriman terakhir.'); fill(); };
+      box.querySelector('#tgReset').onclick = async function (e) {
+        e.preventDefault();
+        if (!confirm('Ulangi dari awal? Pengecekan berikutnya akan mengirim lagi daftar semua material yang saat ini KRITIS.')) return;
+        await save(function (c) { c.sent = {}; delete c.init; return c; }, 'Telegram: reset catatan kirim (' + S.user.name + ')'); fill();
+      };
+    }
+    return { check: check, card: card, fill: fill };
+  };
+})(this);
