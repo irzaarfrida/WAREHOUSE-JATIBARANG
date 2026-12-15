@@ -1,2 +1,2 @@
 /* Notifikasi Telegram (bot) — TERENKRIPSI */
-window.MW_TG = "MWK1.xFWitD42xd9XktMHxIPzgnL1D1p8D9XsUgslDKfZNEMhjdY6wXm3GQMd35ofecCVcNeOrbBoFtokg9gYiF1oU0euSd24KP0Cc89GYlQo9aLQWRkHivEkLupx8yRUTO1Boeve2/TIcbKB8J522OMi8I7zNMg/FLfw0oX+mEpXPRepnRC6aDU/2FnqOxQZC9LI6ExgMRCC/WNp39OB2k17juXdxcStlIszphduWOGV1gs=";
+window.MW_TG = "MWK1.ICyz2f39tJ916ROq9qNvfWwfndsdJZfa3V7BBt5uGV6ksNyjxSFEru1fbnpajPRstSExOrazeqGabQU7rOca6c97bLbDadWT/mCh+JvNwpsMMb7c+/J39EYI4QaAwfVwAKFl6cApca6rDalLyzHv1JiIvAFrN1GFSPrdYItugrGLZVvetqu4tJa/ykCCocfLIZaOmoiDCyg4Hs68KkGw5VQuj6bUZsBQ1/3RcNO+rq0=";
