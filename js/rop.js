@@ -236,6 +236,8 @@
         var stS = U2 === 0 ? 'TIDAK DIPAKAI' : W >= Z ? 'CUKUP' : AT >= Z ? 'MENUNGGU PO' : Math.max(w201, w202) > 0 ? 'BISA STO' : 'PERLU PENGADAAN';
         var sto = stS === 'BISA STO' ? Math.min(Math.max(0, AA - AT), Math.max(w201, w202)) : 0;
         var proc = stS === 'BISA STO' || stS === 'PERLU PENGADAAN' ? Math.max(0, AA - AT - sto) : 0;
+        // level setara General Material (untuk kartu ringkasan): Kritis = di bawah safety stock, Re-order = di bawah ROP
+        r.lvl = U2 === 0 ? '' : W >= Z ? 'AMAN' : AT >= Z ? 'MENUNGGU PO' : W < Yss ? 'KRITIS' : 'RE-ORDER';
         Object.assign(r, { sb: true, avg: U2, sd: V2, dt: dt, lt: Wlt, ltStock: X, ss: Yss, rop: Z, max: AA, status: stS, stoQty: sto,
           stoFrom: stS === 'BISA STO' ? (w201 >= w202 ? P.p2 : P.p3) : '', procQty: proc, procVal: proc * (r.price || 0) });
         var n2 = [];
@@ -277,16 +279,18 @@
     var ORD2 = { 'PERLU PENGADAAN': 1, 'BISA STO': 2, 'MENUNGGU PO': 3, 'CUKUP': 4, 'TIDAK DIPAKAI': 5 };
     sbl.sort(function (a, b) { return (ORD2[a.status] || 9) - (ORD2[b.status] || 9) || a.m.localeCompare(b.m); });
     var cnt = function (arr, s) { return arr.filter(function (x) { return x.status === s; }).length; };
-    return {
+    var out = {
       P: P, cut: cut, year: Y, qNow: qNow, hasRkm: !!rkmRows, roll: roll, stat: stat, rutin: rutin, sb: sbl, byM: byM,
       sum: {
         kritis: cnt(rutin, 'KRITIS'), reorder: cnt(rutin, 'RE-ORDER'), menunggu: cnt(rutin, 'MENUNGGU PO'), aman: cnt(rutin, 'AMAN'),
-        nonFM: cnt(rutin, ''), nonaktif: rutin.filter(function (x) { return x.off; }).length, offAlert: cnt(rutin, 'NONAKTIF'), sbPerlu: cnt(sbl, 'PERLU PENGADAAN'), sbSto: cnt(sbl, 'BISA STO'), sbMenunggu: cnt(sbl, 'MENUNGGU PO'), sbCukup: cnt(sbl, 'CUKUP'),
+        nonFM: cnt(rutin, ''), sbLvl: { 'KRITIS': 0, 'RE-ORDER': 0, 'MENUNGGU PO': 0, 'AMAN': 0 }, nonaktif: rutin.filter(function (x) { return x.off; }).length, offAlert: cnt(rutin, 'NONAKTIF'), sbPerlu: cnt(sbl, 'PERLU PENGADAAN'), sbSto: cnt(sbl, 'BISA STO'), sbMenunggu: cnt(sbl, 'MENUNGGU PO'), sbCukup: cnt(sbl, 'CUKUP'),
         sto: rutin.filter(function (x) { return x.sto; }).length + cnt(sbl, 'BISA STO'),
         valOrder: rutin.reduce(function (a, x) { return a + (x.status === 'KRITIS' || x.status === 'RE-ORDER' ? x.valOrder : 0); }, 0),
         valSB: sbl.reduce(function (a, x) { return a + (x.procVal || 0); }, 0)
       }
     };
+    sbl.forEach(function (x) { if (out.sum.sbLvl[x.lvl] != null) out.sum.sbLvl[x.lvl]++; });
+    return out;
   }
 
   // Aging per tahun (6 tahun terakhir s.d. tahun dashboard − 1): jumlah baris GI, qty, kategori
@@ -477,14 +481,19 @@
       var R = nv ? (buildView(nv) || R0) : R0;
       if (R === R0) nv = null;
       var s = R.sum;
+      var GEN = { 'KRITIS': s.kritis, 'RE-ORDER': s.reorder, 'MENUNGGU PO': s.menunggu, 'AMAN': s.aman };
+      var tile2 = function (cls, lbl, st) {
+        var g = GEN[st] || 0, b = (s.sbLvl || {})[st] || 0, onG = ui.tab === 'rutin' && ui.st === st, onB = ui.tab === 'sb' && ui.st === 'L:' + st;
+        return '<div class="rop-tile2 ' + cls + '"><div class="rt-h">' + lbl + '<b>' + nf0.format(g + b) + '</b></div><div class="rt-s">' +
+          '<button class="' + (onG ? 'on' : '') + '" data-rop-tab="rutin" data-rop-st="' + st + '"><span>General</span><b>' + nf0.format(g) + '</b></button>' +
+          '<button class="' + (onB ? 'on' : '') + '" data-rop-tab="sb" data-rop-st="L:' + st + '"><span>D&amp;P · Chem · OCTG</span><b>' + nf0.format(b) + '</b></button></div></div>';
+      };
       var tile = function (cls, lbl, n, tab, st) { return '<button class="rop-tile ' + cls + (ui.tab === tab && ui.st === st ? ' on' : '') + '" data-rop-tab="' + tab + '" data-rop-st="' + st + '"><span>' + lbl + '</span><b>' + nf0.format(n) + '</b></button>'; };
-      var html = basisPanel(R0, 'use') + (R0.basis.state === 'det' ? overviewCard(R0, nv) : '') +
+      var html = basisPanel(R0, 'use') +
         '<div class="card card-pad rop-head"><div class="small muted">' + dateLine(R) + '</div>' + basisLine(R0, nv) +
         (S.ds.oa && !(S.ds.oa.pos && S.ds.oa.pos.length) ? '<div class="small" style="color:var(--warn);margin-top:6px">⚠ Data PO outstanding belum ada — upload ulang file ME3M (kolom <i>Still to be delivered (qty)</i>) agar status MENUNGGU PO terhitung.</div>' : '') +
         '<div class="rop-tiles">' +
-        tile('bad', 'General – Kritis', s.kritis, 'rutin', 'KRITIS') + tile('warn', 'General – Re-order', s.reorder, 'rutin', 'RE-ORDER') +
-        tile('info', 'General – Menunggu PO', s.menunggu, 'rutin', 'MENUNGGU PO') + tile('ok', 'General – Aman', s.aman, 'rutin', 'AMAN') +
-        tile('bad', 'D&amp;P · Chemical · OCTG – Perlu pengadaan', s.sbPerlu, 'sb', 'PERLU PENGADAAN') + tile('warn', 'D&amp;P · Chemical · OCTG – Bisa STO', s.sbSto, 'sb', 'BISA STO') +
+        tile2('bad', 'Kritis', 'KRITIS') + tile2('warn', 'Re-order', 'RE-ORDER') + tile2('info', 'Menunggu PO', 'MENUNGGU PO') + tile2('ok', 'Aman', 'AMAN') +
         '</div>' + (s.offAlert ? '<div class="small muted" style="margin-bottom:4px"><span class="rop-st off">NONAKTIF</span> ' + s.offAlert + ' material Kritis / Re-order / Menunggu PO dinonaktifkan — tidak dihitung &amp; tidak dikirim ke Telegram</div>' : '') + '<div class="small muted">Estimasi nilai order General Material (Kritis + Re-order): <b>' + rp(s.valOrder) + '</b> · Estimasi pengadaan D&amp;P · Chemical · OCTG: <b>' + rp(s.valSB) + '</b></div></div>';
       html += '<div class="card card-pad"><div class="toolbar rop-tools">' +
         '<div class="rop-seg"><button class="' + (ui.tab === 'rutin' ? 'on' : '') + '" data-rop-tab="rutin" data-rop-st="aktif">General Material</button><button class="' + (ui.tab === 'sb' ? 'on' : '') + '" data-rop-tab="sb" data-rop-st="aktif" title="Drilling &amp; Production, Chemical, OCTG — stok bersama Zona 7">D&amp;P · Chemical · OCTG</button></div>' +
@@ -493,13 +502,14 @@
           ['KRITIS', 'RE-ORDER', 'MENUNGGU PO', 'AMAN', 'semua'].map(function (v) { return '<option value="' + v + '"' + (ui.st === v ? ' selected' : '') + '>' + (v === 'semua' ? 'Semua material' : v) + '</option>'; }).join('') + '</select>' +
           '<select class="input sm" id="ropTier"><option value="">Semua tier</option><option value="TIER 1"' + (ui.tier === 'TIER 1' ? ' selected' : '') + '>Tier 1</option><option value="TIER 2"' + (ui.tier === 'TIER 2' ? ' selected' : '') + '>Tier 2</option></select>' : '') +
         (ui.tab === 'sb' ? '<select class="input sm" id="ropSt"><option value="aktif"' + (ui.st === 'aktif' ? ' selected' : '') + '>Perlu pengadaan + Bisa STO + Menunggu PO</option>' +
-          ['PERLU PENGADAAN', 'BISA STO', 'MENUNGGU PO', 'CUKUP', 'TIDAK DIPAKAI', 'semua'].map(function (v) { return '<option value="' + v + '"' + (ui.st === v ? ' selected' : '') + '>' + (v === 'semua' ? 'Semua material' : v) + '</option>'; }).join('') + '</select>' : '') +
+          ['PERLU PENGADAAN', 'BISA STO', 'MENUNGGU PO', 'CUKUP', 'TIDAK DIPAKAI', 'semua'].map(function (v) { return '<option value="' + v + '"' + (ui.st === v ? ' selected' : '') + '>' + (v === 'semua' ? 'Semua material' : v) + '</option>'; }).join('') +
+          [['L:KRITIS', 'Level: Kritis (di bawah SS)'], ['L:RE-ORDER', 'Level: Re-order (di bawah ROP)'], ['L:MENUNGGU PO', 'Level: Menunggu PO'], ['L:AMAN', 'Level: Aman']].map(function (v) { return '<option value="' + v[0] + '"' + (ui.st === v[0] ? ' selected' : '') + '>' + v[1] + '</option>'; }).join('') + '</select>' : '') +
         '</div>';
       var q = ui.q.trim().toLowerCase();
       var match = function (r) { return !q || r.m.toLowerCase().indexOf(q) >= 0 || (r.d || '').toLowerCase().indexOf(q) >= 0; };
       var rows;
       if (ui.tab === 'sb') {
-        rows = R.sb.filter(function (r) { return match(r) && (ui.st === 'semua' || (ui.st === 'aktif' ? /PERLU|BISA|MENUNGGU/.test(r.status) : r.status === ui.st)); });
+        rows = R.sb.filter(function (r) { return match(r) && (ui.st === 'semua' || (ui.st.indexOf('L:') === 0 ? r.lvl === ui.st.slice(2) : ui.st === 'aktif' ? /PERLU|BISA|MENUNGGU/.test(r.status) : r.status === ui.st)); });
         html += '<div class="small muted" style="margin:6px 0">' + rows.length + ' material · basis pemakaian W202 · DT default ' + R.P.dtSB + ' HK bila kosong</div>' +
           '<div class="table-wrap"><table class="grid rop-table"><thead><tr><th>Status W202</th><th>Kode</th><th>Deskripsi</th><th>Kel.</th><th class="num">Tersedia W202</th><th class="num">PO Outst.</th><th class="num">Tersedia W201</th><th class="num">Tersedia W204</th><th class="num">SS</th><th class="num">ROP</th><th class="num">Max</th><th class="num">Saran STO</th><th>Sumber</th><th class="num">Qty Pengadaan</th><th class="num">Est. Nilai</th><th>No OA</th><th>Supplier</th><th>Catatan</th></tr></thead><tbody>' +
           rows.slice(0, ui.limit).map(function (r) {
