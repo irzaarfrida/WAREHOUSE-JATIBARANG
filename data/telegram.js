@@ -1,0 +1,2 @@
+/* Notifikasi Telegram (bot) — TERENKRIPSI */
+window.MW_TG = "MWK1.ZCm8kJRAe78rSvp7E67S75ZhbdDTYd6hezB3kgtegPIF8Fg+EGpojY5IN4Q0AiVx/MrKn59iKfE2Aq0aG699ZOIum0jZq6FAY6meJgOlKwuFZIgHQODQ2xa89MkOQsIp1xS8iWHe/CFbA4WrohZ+AbSPvis2mUtniOkhHzkAFj2Zo93l8D9gNlVDCi+r0graVzqA1wEESBbS0JqNCFwcObtwR1NRqxmQjCTwUolc1fw=";
