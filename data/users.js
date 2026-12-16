@@ -17,5 +17,19 @@ window.MW_USERS = [
   "salt": "2AcNz6+SSvMR9zKDqL8YWA==",
   "iv": "/8TPu3T46Q8YthE+",
   "wk": "nI+dFJepBjcfwrEkSIbtLs96QrsZX/Wr9phpuESE7LtWWDCxMLgOM1rwNjNIZIek"
+ },
+ {
+  "id": "1d7369754fad60145a92780b81754891c6cef8f45a1efd08fc846096cb2caf33",
+  "name": "indra.indra",
+  "role": "custom",
+  "salt": "9T7dtZProJj8kjAzMYU+dA==",
+  "iv": "Sejetpr0169DQaTZ",
+  "wk": "c5VigDhuGUfyJHOnQUII7EqfUuwZ8fW7CiMFebPZkNaEt6AVpvxqqXRR7F3doHsV",
+  "perms": [
+   "up_stock",
+   "up_oa"
+  ],
+  "aiv": "w+oCMREpIoAxncJW",
+  "ak": "icfYjlSGMbtV3AGmNpfl0XwFLD9psrLIEjwL1p0qzXrmHKFR6LaNQqMpbNIfNo0S"
  }
 ];
