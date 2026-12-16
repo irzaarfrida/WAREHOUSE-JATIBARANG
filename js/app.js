@@ -51,7 +51,7 @@
   };
 
   // Repo GitHub tempat data website disimpan (bisa diganti di Pengaturan)
-  var APP_VERSION = '20261216d'; // samakan dengan ?v= di index.html setiap rilis
+  var APP_VERSION = '20261216e'; // samakan dengan ?v= di index.html setiap rilis
   var DEFAULT_REPO = 'irzaarfrida/WAREHOUSE-JATIBARANG';
   var GH_BRANCH = 'main';
   var RECENT_MS = 15 * 60 * 1000;
@@ -2298,7 +2298,48 @@
   }
 
   // ================= Data: load, upload, rebuild =================
+  // ---------- Material to material (mvt 309): KIMAP lama digabung ke KIMAP baru ----------
+  // Pasangan dibaca dari detail MB51: dalam satu Material Doc. mvt 309, material yang qty-nya minus = KIMAP lama, yang plus = KIMAP baru.
+  function m2mFromDet(det) {
+    var docs = {}, vote = {};
+    Object.keys((det && det.m) || {}).forEach(function (m) {
+      det.m[m].forEach(function (r) { if (+r[3] === 309 && r[6]) (docs[r[6]] || (docs[r[6]] = [])).push({ m: m, q: +r[4] || 0 }); });
+    });
+    Object.keys(docs).forEach(function (d) {
+      var L = docs[d], src = L.filter(function (x) { return x.q < 0; }), dst = L.filter(function (x) { return x.q > 0; });
+      src.forEach(function (a) {
+        var t = dst.filter(function (b) { return b.m !== a.m && Math.abs(b.q + a.q) < 1e-6; })[0] || (src.length === 1 ? dst.filter(function (b) { return b.m !== a.m; }).sort(function (x, y) { return y.q - x.q; })[0] : null);
+        if (!t) return;
+        var v = vote[a.m] || (vote[a.m] = {}); v[t.m] = (v[t.m] || 0) + Math.abs(a.q);
+      });
+    });
+    var out = {};
+    Object.keys(vote).forEach(function (o) { var v = vote[o]; out[o] = Object.keys(v).sort(function (a, b) { return v[b] - v[a]; })[0]; });
+    Object.keys(out).forEach(function (o) { if (out[out[o]] === o) { delete out[o]; } });
+    return out;
+  }
+  function applyM2M(map) {
+    var M = window.ROP_MASTER || (window.ROP_MASTER = { sb: {}, kimap: {} }), K = M.kimap || (M.kimap = {});
+    var fin = function (c) { var seen = {}; while (K[c] && !seen[c]) { seen[c] = 1; c = K[c]; } return c; };
+    Object.keys(map || {}).forEach(function (o) {
+      if (K[o]) return;
+      var n = fin(map[o]); if (n === o) return;
+      K[o] = n;
+      Object.keys(K).forEach(function (x) { if (K[x] === o) K[x] = n; });
+    });
+  }
+  async function refreshM2M() {
+    try {
+      var v = Vault.activeVersion(S.man, 'mb51'); if (!v || !v.info || !v.info.det) return;
+      var det = await loadDet(); if (!det) return;
+      var map = m2mFromDet(det), js = JSON.stringify(map);
+      if (js === JSON.stringify(S.m2m || {})) return;
+      S.m2m = map; try { Store.save('m2m', map); } catch (e) {}
+      rebuild(); try { render(); } catch (e) {}
+    } catch (e) { console.warn('m2m', e); }
+  }
   function rebuild() {
+    applyM2M(S.m2m);
     S.idx = Model.build(S.ds, S.settings);
     S.learnedSyn = Search.learn(S.idx.list.map(function (o) { return o.d; }));
     Search.setSynonyms((window.MW_SYNONYMS_BUILTIN || []).concat(customSynonyms(), S.learnedSyn));
@@ -2498,7 +2539,7 @@
       rebuild();
       await queuePending(changes, msgs, man);
       S.lastLog = log.join('\n');
-      if (await canPublish()) { await publish(); tgCheck(true); }
+      if (await canPublish()) { await publish(); tgCheck(true); setTimeout(refreshM2M, 1500); }
       else toast('Data tersimpan di browser ini. Hubungkan GitHub di Pengaturan agar tampil untuk semua pengguna.');
     } catch (e) {
       console.error(e);
@@ -2797,6 +2838,7 @@
       if (ro) { S.ropOff = ro; Store.save('ropOff', ro); }
     } catch (e) { /* belum ada material nonaktif */ }
     S.ropOffVer = (S.ropOffVer || 0) + 1;
+    try { S.m2m = Store.load('m2m') || {}; } catch (e) { S.m2m = {}; }
     rebuild();
   }
   async function loadList(key, path, varName) {
@@ -2966,6 +3008,7 @@
     if (canReceiving()) recvMod().load().then(refreshPassNav, function () {});
     if (canReceiving()) retMod().load().then(refreshPassNav, function () {});
     setTimeout(recordActivity, 4000);
+    setTimeout(refreshM2M, 3000);
     tgCheck(false);
   }
 
