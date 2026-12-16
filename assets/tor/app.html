@@ -54,6 +54,7 @@ pre,.scroll{overflow-x:auto}
 .tag{font-size:11px;padding:1px 6px;border-radius:9px;background:var(--sea);color:var(--ink)}
 .tag.rt{background:var(--mag);color:#fff}.tag.ov{background:var(--brown);color:#fff}
 .note{font-size:14px;color:var(--mute)}
+.fcnote{border-left:4px solid var(--mag)}.fcnote ol{margin:6px 0 0;padding-left:20px;font-size:14px;line-height:1.65}.fcnote .fcv{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.fcnote .fcv span{background:var(--card2,rgba(0,0,0,.04));border-radius:8px;padding:5px 10px;font-size:13px}
 .sc{display:inline-block;min-width:22px;text-align:center;border-radius:6px;font-weight:800;color:#fff;padding:0 5px}
 details{margin-top:16px}summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}
 .simg{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:20px;align-items:start}@media(max-width:860px){.simg{grid-template-columns:minmax(0,1fr)}}
@@ -110,8 +111,9 @@ ul.m{margin:6px 0;padding-left:20px}
 <div class="kpis" id="kpis"></div>
 <div class="grid2">
 <section class="panel"><h2>TOR bergulir per bulan</h2><div class="fig" id="figT"><svg id="svgT"></svg></div><p class="note">Klik titik untuk memilih bulan.</p></section>
-<section class="panel"><h2>MP/P bergulir per bulan (US$/BOE)</h2><div class="fig" id="figP"><svg id="svgP"></svg></div><p class="note">Rata-rata nilai persediaan (US$) dalam jendela dibagi total produksi BOE dalam jendela yang sama. Bila produksi baru tersedia sebagian (minimal separuh jendela), MP/P tampil sebagai <b>perkiraan</b> (batang transparan bergaris, tanda *): produksi bulan yang kosong diisi rata-rata bulan yang ada. <span id="dumNote" class="bad"></span></p></section>
+<section class="panel"><h2>MP/P bergulir per bulan (US$/BOE)</h2><div class="fig" id="figP"><svg id="svgP"></svg></div><p class="note">Rata-rata nilai persediaan (US$) dalam jendela dibagi total produksi BOE dalam jendela yang sama. Ditampilkan mulai Januari 2027. Tanda <b>*</b> (batang transparan bergaris) = forecast, lihat catatan di bawah. <span id="dumNote" class="bad"></span></p></section>
 </div>
+<section class="panel fcnote" style="margin-top:16px" aria-labelledby="fcT"><h2 id="fcT">Catatan forecast (*)</h2><div id="fcNote"></div></section>
 
 <section class="panel" style="margin-top:16px" aria-labelledby="simT"><h2 id="simT">Simulasi MP/P terhadap baseline</h2>
 <p class="note" id="simSub"></p>
@@ -232,6 +234,8 @@ function rateOf(ym){
   return{r:null,src:"none"};
 }
 const issued=m=>(m.keluar||0)+(+S.set.fuel?(m.fuel||0):0);
+const MPP_FROM="2027-01";
+let HIST={boe:0,keluar:0};
 function calc(ym,M=VM){
   const W=+S.set.win,list=[];for(let i=W-1;i>=0;i--)list.push(ymAdd(ym,-i));
   const have=list.filter(x=>M[x]);const m=M[ym];
@@ -246,7 +250,13 @@ function calc(ym,M=VM){
   if(ok&&have.length){o.issUSD=iss;o.avgUSD=stk/have.length;o.torUSD=o.issUSD/o.avgUSD}
   o.boeSum=boe;o.nb=nb;o.dum=have.some(x=>M[x].boeDummy);o.virt=!!m.virtual;if(nb&&nb===have.length&&o.avgUSD)o.mppY=o.avgUSD/boe;
   /* produksi belum lengkap (mis. hanya ada 2026): perkiraan — BOE bulan kosong diisi rata-rata bulan yang ada, minimal separuh jendela */
-  else if(nb&&o.avgUSD&&nb>=Math.ceil(have.length/2)){o.mppY=o.avgUSD/(boe/nb*have.length);o.mppEst=true}
+  /* FORECAST: produksi belum lengkap → bulan tanpa produksi diisi rata-rata produksi historis (semua bulan yang ada datanya) */
+  else if(o.avgUSD&&HIST.boe>0){o.mppY=o.avgUSD/(boe+(have.length-nb)*HIST.boe);o.mppEst=true}
+  if(o.mppY!=null&&have.some(x=>M[x].forecast))o.mppEst=true;
+  o.fc=!!m.forecast;o.nbReal=have.filter(x=>M[x].boe>0&&!M[x].forecast&&!M[x].virtual).length;
+  /* MP/P ditampilkan mulai Januari 2027 */
+  if(ym<MPP_FROM){o.mppY=null;o.mppEst=false}
+  o.mppWait=ym<MPP_FROM;
   return o;
 }
 
@@ -254,28 +264,42 @@ function calc(ym,M=VM){
 let VM={};
 const dim=ym=>{const[y,m]=ym.split("-").map(Number);return new Date(y,m,0).getDate()};
 function buildVM(){VM={...S.months};const pv=S.months[ymAdd(curYM,-1)];
-  if(!VM[curYM]&&pv)VM[curYM]={awal:pv.akhir,terima:0,keluar:0,akhir:pv.akhir,fuel:0,boe:pv.boe>0?Math.round(pv.boe/dim(ymAdd(curYM,-1))*dim(curYM)):null,boeDummy:!!pv.boeDummy,virtual:true}}
+  const real=Object.keys(S.months).sort(),bm=real.filter(x=>S.months[x].boe>0&&!S.months[x].boeDummy),lk=real.slice(-12);
+  HIST={boe:bm.length?bm.reduce((a,x)=>a+S.months[x].boe,0)/bm.length:0,keluar:lk.length?lk.reduce((a,x)=>a+(S.months[x].keluar||0),0)/lk.length:0,nBoe:bm.length,nKel:lk.length};
+  if(!VM[curYM]&&pv)VM[curYM]={awal:pv.akhir,terima:0,keluar:0,akhir:pv.akhir,fuel:0,boe:pv.boe>0?Math.round(pv.boe/dim(ymAdd(curYM,-1))*dim(curYM)):null,boeDummy:!!pv.boeDummy,virtual:true};
+  /* bulan forecast s.d. Januari 2027: persediaan = posisi terakhir, pengeluaran & produksi = rata-rata historis */
+  let last=Object.keys(VM).sort().pop();
+  if(last&&HIST.boe>0)for(let ym=ymAdd(last,1);ym<=MPP_FROM;ym=ymAdd(ym,1)){const lv=VM[ymAdd(ym,-1)];VM[ym]={awal:lv.akhir,terima:HIST.keluar,keluar:HIST.keluar,akhir:lv.akhir,fuel:0,boe:Math.round(HIST.boe),virtual:true,forecast:true}}}
 const sorted=()=>Object.keys(VM).sort();
+function renderFc(c){const el=$("fcNote");if(!el)return;
+  const win=c&&c.list?`${lab(c.list[0])} – ${lab(c.list[c.list.length-1])}`:"";
+  el.innerHTML=`<ol>
+<li><b>Kapan dipakai.</b> Angka bertanda <b>*</b> adalah forecast, dipakai bila produksi BOE dalam jendela 13 bulan belum lengkap atau bulannya belum berjalan. Tanda * hilang otomatis setelah MC.9 dan produksi bulan-bulan itu diunggah.</li>
+<li><b>Produksi yang belum ada</b> diisi rata-rata produksi BOE historis = total BOE semua bulan yang sudah ada datanya ÷ jumlah bulannya.</li>
+<li><b>Bulan yang belum berjalan</b> (mis. Januari 2027): persediaan akhir = posisi akhir bulan terakhir yang ada; pengeluaran = rata-rata pengeluaran 12 bulan terakhir; produksi = rata-rata produksi historis.</li>
+<li><b>Rumus tetap sama</b>: MP/P = rata-rata nilai persediaan (US$) dalam jendela ÷ total produksi BOE dalam jendela; TOR = total pengeluaran ÷ rata-rata persediaan dalam jendela.</li>
+</ol><div class="fcv"><span>Rata-rata produksi historis: <b>${HIST.boe>0?nf(HIST.boe,0)+" BOE/bulan":"–"}</b> (${HIST.nBoe||0} bulan data)</span><span>Rata-rata pengeluaran 12 bulan: <b>${rp(HIST.keluar)}</b></span>${c&&c.mppEst?`<span>${esc(labF(c.ym))} · jendela ${esc(win)}: produksi ada <b>${c.nbReal}/${c.n}</b> bulan, ${c.n-c.nbReal} bulan memakai forecast</span>`:""}</div>`}
 function render(){
   buildVM();const ms=sorted();
   const sm=$("selM");
   if(!ms.length){sm.innerHTML="";$("kpis").innerHTML=`<div class="k"><b>–</b><span>Belum ada data. Unggah MC.9 atau impor template TOR.xlsx.</span></div>`;drawT([]);drawP([]);$("tblM").innerHTML="";$("tblY").innerHTML="";renderRates();toast("Belum ada data.");return}
-  if(!sel||!VM[sel])sel=ms[ms.length-1];
-  sm.innerHTML=ms.slice().reverse().map(x=>`<option value="${x}"${x===sel?" selected":""}>${labF(x)}</option>`).join("");
+  if(!sel||!VM[sel])sel=VM[curYM]?curYM:ms.filter(x=>!VM[x].forecast).pop()||ms[ms.length-1];
+  sm.innerHTML=ms.slice().reverse().map(x=>`<option value="${x}"${x===sel?" selected":""}>${labF(x)}${VM[x].forecast?" (forecast)":""}</option>`).join("");
   $("selW").value=String(S.set.win);$("selF").value=String(S.set.fuel);
   if(document.activeElement!==$("live"))$("live").value=S.set.live??"";
   $("curLab").textContent=labF(curYM);
   $("liveNote").textContent=`Kurs berjalan dipakai untuk ${labF(curYM)} (bulan berjalan). ${liveAuto&&S.set.live===liveAuto.rate?"Diambil otomatis (ECB) tanggal "+liveAuto.date:"Terakhir diisi "+(S.set.liveDate||"–")}. Bisa diganti manual, mis. dengan JISDOR BI.`;
   const c=calc(sel);
+  renderFc(c);
   $("headline").textContent=c.tor!=null?`TOR ${labF(sel)}: ${nf(c.tor)} · MP/P ${c.mppY!=null?nf(c.mppY):"–"}`:`TOR ${labF(sel)}`;
-  $("lede").textContent=`${c.virt?"Bulan berjalan, data MC.9 "+labF(sel)+" belum diunggah: persediaan memakai posisi akhir "+lab(ymAdd(sel,-1))+", pengeluaran bulan ini 0, BOE perkiraan. ":""}Jendela ${lab(c.list[0])} – ${lab(sel)} (${S.set.win} bulan${c.full?"":", data hanya "+c.n+" bulan"}). Kurs ${lab(sel)}: Rp ${nf(c.rate?.r,0)}/US$ ${c.rate?.src==="rt"?"(berjalan)":"(tertinggi bulan itu)"}.`;
+  $("lede").textContent=`${c.fc?"FORECAST "+labF(sel)+": bulan belum berjalan — persediaan memakai posisi terakhir, pengeluaran & produksi memakai rata-rata historis. ":c.virt?"Bulan berjalan, data MC.9 "+labF(sel)+" belum diunggah: persediaan memakai posisi akhir "+lab(ymAdd(sel,-1))+", pengeluaran bulan ini 0, BOE perkiraan. ":""}Jendela ${lab(c.list[0])} – ${lab(sel)} (${S.set.win} bulan${c.full?"":", data hanya "+c.n+" bulan"}). Kurs ${lab(sel)}: Rp ${nf(c.rate?.r,0)}/US$ ${c.rate?.src==="rt"?"(berjalan)":"(tertinggi bulan itu)"}.`;
   renderAlerts(c);
   const k=(v,t,cls="")=>`<div class="k ${cls}"><b>${v}</b><span>${t}</span></div>`;
   $("kpis").innerHTML=[
-    k(nf(c.tor),`TOR bergulir${c.score!=null?` · pencapaian ${c.score}/4`:""}`,"main"),
+    k(nf(c.tor)+(c.fc?"*":""),`TOR bergulir${c.score!=null?` · pencapaian ${c.score}/4`:""}${c.fc?" · * forecast (lihat catatan forecast)":""}`,"main"),
     k(rp(c.issIDR),`Total pengeluaran ${c.n} bulan${c.issUSD!=null?` · ${usd(c.issUSD)}`:""}`),
     k(rp(c.avgIDR),`Rata-rata nilai persediaan${c.avgUSD!=null?` · ${usd(c.avgUSD)}`:""}`),
-    k(c.mppY!=null?nf(c.mppY)+(c.mppEst?"*":""):"–",`MP/P bergulir (US$/BOE)${c.mppEst?` · * perkiraan, produksi ada ${c.nb}/${c.n} bulan`:c.nb<c.n?` · produksi baru ${c.nb}/${c.n} bulan`:""}${c.dum?" · BOE dummy":""}`)
+    k(c.mppY!=null?nf(c.mppY)+(c.mppEst?"*":""):"–",`MP/P bergulir (US$/BOE)${c.mppWait?" · ditampilkan mulai Januari 2027":c.mppEst?` · * forecast (lihat catatan forecast)`:""}${c.dum?" · BOE dummy":""}`)
   ].join("");
   const all=ms.map(x=>calc(x));
   const nd=ms.filter(x=>VM[x].boeDummy).length;$("dumNote").textContent=nd?`Produksi BOE ${nd} bulan masih data dummy (contoh), ganti dengan unggah produksi atau ketik di tabel.`:"";
@@ -289,7 +313,7 @@ function renderY(ms){
 }
 function renderM(all){
   const rows=all.slice().reverse().map(c=>{const m=VM[c.ym];const r=c.rate||{};const tg=r.src==="rt"?'<span class="tag rt">berjalan</span>':r.src==="ov"?'<span class="tag ov">manual</span>':r.src==="none"?'<span class="tag">kosong</span>':"";
-    return `<tr data-ym="${c.ym}"${c.ym===sel?' class="sel"':""}><td>${lab(c.ym)}${m.virtual?' <span class="tag rt">berjalan, sementara</span>':""}</td><td>${rp(m.awal)}</td><td>${rp(m.terima)}</td><td>${rp(issued(m))}</td><td>${rp(m.akhir)}</td><td>${nf(r.r,0)} ${tg}</td><td>${r.r?usd(issued(m)/r.r):"–"}</td><td>${r.r?usd(m.akhir/r.r):"–"}</td><td><input data-boe="${c.ym}" type="number" inputmode="decimal" value="${m.boe>0?m.boe:""}" aria-label="BOE ${lab(c.ym)}">${m.boeDummy?' <span class="tag ov">dummy</span>':""}</td><td>${c.mppY!=null?nf(c.mppY):"–"}</td><td>${c.full?nf(c.tor):"–"}</td></tr>`}).join("");
+    return `<tr data-ym="${c.ym}"${c.ym===sel?' class="sel"':""}><td>${lab(c.ym)}${m.forecast?' <span class="tag rt">forecast</span>':m.virtual?' <span class="tag rt">berjalan, sementara</span>':""}</td><td>${rp(m.awal)}</td><td>${rp(m.terima)}</td><td>${rp(issued(m))}</td><td>${rp(m.akhir)}</td><td>${nf(r.r,0)} ${tg}</td><td>${r.r?usd(issued(m)/r.r):"–"}</td><td>${r.r?usd(m.akhir/r.r):"–"}</td><td><input data-boe="${c.ym}" type="number" inputmode="decimal" value="${m.boe>0?m.boe:""}" aria-label="BOE ${lab(c.ym)}">${m.boeDummy?' <span class="tag ov">dummy</span>':""}</td><td>${c.mppY!=null?nf(c.mppY):"–"}</td><td>${c.full?nf(c.tor):"–"}</td></tr>`}).join("");
   $("tblM").innerHTML=`<thead><tr><th>Bulan</th><th>Persediaan awal</th><th>Received</th><th>Issued${+S.set.fuel?" + fuel":""}</th><th>Stock on hand</th><th>Kurs Rp/US$</th><th>Issued US$</th><th>Stock US$</th><th>Produksi BOE</th><th>MP/P @bulan</th><th>TOR @bulan</th></tr></thead><tbody>${rows}</tbody>`;
 }
 function renderRates(){
@@ -326,7 +350,7 @@ function updSim(){
   const M2={};for(let i=0;i<S.set.win;i++){const x=ymAdd(sel,-i);if(VM[x])M2[x]={...VM[x],akhir:(VM[x].akhir||0)*pS,boe:VM[x].boe>0?VM[x].boe*pB:VM[x].boe}}
   if(isFinite(st))M2[sel].akhir=st;if(isFinite(bo)&&bo>0)M2[sel].boe=bo;
   const a=calc(sel),c=calc(sel,M2),r=rateOf(sel).r;
-  if(c.mppY==null||!r){$("simOut").innerHTML='<p class="note">MP/P belum bisa dihitung: produksi BOE seluruh jendela dan kurs harus terisi.</p>';return}
+  if(c.mppY==null||!r){$("simOut").innerHTML='<p class="note">'+(c.mppWait?'MP/P ditampilkan mulai Januari 2027 (jendela Jan 2026 – Jan 2027, produksi lengkap). Pilih bulan Januari 2027 atau sesudahnya.':'MP/P belum bisa dihitung: produksi BOE seluruh jendela dan kurs harus terisi.')+'</p>';return}
   const n=c.n,selUSD=M2[sel].akhir/r,other=c.avgUSD*n-selUSD,maxSelRp=(T*c.boeSum*n-other)*r;
   const minSum=c.avgUSD/T,minSel=minSum-(c.boeSum-M2[sel].boe);
   const ok=c.mppY<=T,pct=Math.min(100,c.mppY/(T*1.5)*100);
@@ -361,9 +385,9 @@ function drawT(all){lastT=all;const s=$("svgT"),W=s.clientWidth,H=s.clientHeight
   s.innerHTML=g}
 function drawP(all){lastP=all;const s=$("svgP"),W=s.clientWidth,H=s.clientHeight;if(!W)return;
   const pts=all.filter(c=>c.mppY!=null).slice(-18);const old=$("figP").querySelector(".empty");if(old)old.remove();
-  if(!pts.length){s.innerHTML="";$("figP").insertAdjacentHTML("beforeend",'<div class="empty">MP/P muncul setelah produksi BOE minimal separuh jendela terisi (mis. 7 dari 13 bulan). Unggah file produksi atau ketik di tabel rincian.</div>');return}
+  if(!pts.length){s.innerHTML="";$("figP").insertAdjacentHTML("beforeend",'<div class="empty">MP/P ditampilkan mulai Januari 2027. Unggah produksi BOE agar forecast dan nilai real bisa dihitung.</div>');return}
   const tg=+S.set.target||2,L=8,R=8,T=22,B=26,mx=Math.max(tg,...pts.map(p=>p.mppY))*1.15,bw=(W-L-R)/pts.length,yb=H-B-(H-T-B)*tg/mx;
-  s.innerHTML=`<line x1="${L}" x2="${W-R}" y1="${yb}" y2="${yb}" stroke="var(--mag)" stroke-dasharray="5 4" stroke-width="1.5"/><text x="${W-R}" y="${yb-5}" text-anchor="end" style="fill:var(--mag);font-weight:700;paint-order:stroke;stroke:var(--card);stroke-width:4px">baseline ${nf(tg)}</text>`+pts.map((p,i)=>{const h=(H-T-B)*p.mppY/mx,X=L+i*bw+bw*.15,w=bw*.7;return `<rect data-ym="${p.ym}" x="${X}" y="${H-B-h}" width="${w}" height="${h}" rx="3" fill="${p.ym===sel?"var(--mag)":"var(--brown)"}"${p.mppEst?' fill-opacity=".45" stroke="'+(p.ym===sel?"var(--mag)":"var(--brown)")+'" stroke-dasharray="3 2"':""} style="cursor:pointer"><title>${lab(p.ym)}: ${nf(p.mppY)} US$/BOE${p.mppEst?` (perkiraan, produksi ${p.nb}/${p.n} bulan)`:""}</title></rect>${bw>34||p.ym===sel?`<text x="${X+w/2}" y="${H-B-h-5}" text-anchor="middle">${nf(p.mppY,2)}</text>`:""}${i%Math.ceil(pts.length/(W<520?4:8))===0?`<text x="${X+w/2}" y="${H-7}" text-anchor="middle">${p.ym.slice(2).replace("-","/")}</text>`:""}`}).join("")}
+  s.innerHTML=`<line x1="${L}" x2="${W-R}" y1="${yb}" y2="${yb}" stroke="var(--mag)" stroke-dasharray="5 4" stroke-width="1.5"/><text x="${W-R}" y="${yb-5}" text-anchor="end" style="fill:var(--mag);font-weight:700;paint-order:stroke;stroke:var(--card);stroke-width:4px">baseline ${nf(tg)}</text>`+pts.map((p,i)=>{const h=(H-T-B)*p.mppY/mx,X=L+i*bw+bw*.15,w=bw*.7;return `<rect data-ym="${p.ym}" x="${X}" y="${H-B-h}" width="${w}" height="${h}" rx="3" fill="${p.ym===sel?"var(--mag)":"var(--brown)"}"${p.mppEst?' fill-opacity=".45" stroke="'+(p.ym===sel?"var(--mag)":"var(--brown)")+'" stroke-dasharray="3 2"':""} style="cursor:pointer"><title>${lab(p.ym)}: ${nf(p.mppY)} US$/BOE${p.mppEst?` (forecast dari data historis)`:""}</title></rect>${bw>34||p.ym===sel?`<text x="${X+w/2}" y="${H-B-h-5}" text-anchor="middle">${nf(p.mppY,2)}${p.mppEst?"*":""}</text>`:""}${i%Math.ceil(pts.length/(W<520?4:8))===0?`<text x="${X+w/2}" y="${H-7}" text-anchor="middle">${p.ym.slice(2).replace("-","/")}</text>`:""}`}).join("")}
 rT.observe($("svgT"));rP.observe($("svgP"));
 
 /* ---------- parsing ---------- */
