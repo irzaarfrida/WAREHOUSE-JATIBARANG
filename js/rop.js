@@ -103,6 +103,29 @@
    *   Status: tersedia ≥ ROP → AMAN · tersedia + PO ≥ ROP → MENUNGGU PO · tersedia < SS → KRITIS · selain itu RE-ORDER
    *   Qty to be order = Max − (tersedia + PO), dibatasi sisa nilai kontrak ÷ harga, lalu dibulatkan ke atas ke kelipatan order
    */
+  // Perhitungan D&P · Chemical · OCTG (stok bersama) — b: input material, a: penyesuaian (boleh null)
+  function calcSB(b, a, P) {
+    a = a || {}; var num = function (v) { return v === '' || v == null || !isFinite(+v) ? null : +v; };
+    var used = {}, nn = function (k) { var v = num(a[k]); if (v != null) used[k] = v; return v; };
+    var bs = a.basis === 'STATIS' || a.basis === 'BERJALAN' ? a.basis : null; if (bs) used.basis = bs;
+    var G = nn('avg'); if (G == null) G = bs ? (bs === 'BERJALAN' ? b.avgR : b.avgS) : Math.max(b.avgS, b.avgR);
+    var H = nn('sd'); if (H == null) H = (bs || b.basis) === 'BERJALAN' ? b.sdR : b.sdS;
+    var sf = nn('sf'), op = nn('op'), maxM = nn('maxM'), dt = nn('dt');
+    if (sf == null) sf = P.sf; if (op == null) op = P.op; if (maxM == null) maxM = P.maxM; if (dt == null) dt = b.dt;
+    var N = dt + op, X = G / P.hk * N;
+    var SS = nn('ss'); if (SS == null) SS = sf * H * Math.sqrt(N / P.hk);
+    var RO = nn('rop'); if (RO == null) RO = roundup(SS + X);
+    var MX = nn('max'); if (MX == null) MX = roundup(RO + G * maxM);
+    var W = b.W, AT = b.AT, oth = Math.max(b.w201, b.w202);
+    var st = G === 0 ? 'TIDAK DIPAKAI' : W >= RO ? 'CUKUP' : AT >= RO ? 'MENUNGGU PO' : oth > 0 ? 'BISA STO' : 'PERLU PENGADAAN';
+    var sto = st === 'BISA STO' ? Math.min(Math.max(0, MX - AT), oth) : 0;
+    var proc = st === 'BISA STO' || st === 'PERLU PENGADAAN' ? Math.max(0, MX - AT - sto) : 0;
+    var q = nn('qty'); if (q != null && (st === 'BISA STO' || st === 'PERLU PENGADAAN')) proc = Math.max(0, q);
+    var lot = nn('lot'); if (lot > 0 && proc > 0) proc = Math.ceil(proc / lot) * lot;
+    return { rAvg: G, rSd: H, rDt: dt, rLt: N, rLtStock: X, rSs: SS, rRop: RO, rMax: MX, rStatus: st, stoQty: sto, qtyOrder: proc, valOrder: proc * (b.price || 0),
+      lvl: G === 0 ? '' : W >= RO ? 'AMAN' : AT >= RO ? 'MENUNGGU PO' : W < SS ? 'KRITIS' : 'RE-ORDER',
+      adj: Object.keys(used).length ? Object.assign({ note: a.note || '', by: a.by || '', at: a.at || '' }, used) : null };
+  }
   function calcRutin(b, a, P) {
     a = a || {};
     var num = function (v) { return v === '' || v == null || !isFinite(+v) ? null : +v; };
@@ -228,17 +251,12 @@
       if (isSB) {
         var ms = sbAll[m];
         r.group = ms[0]; r.plantK = ms[1];
-        var U2 = Math.max(avgS, avgR), V2 = r.basis === 'BERJALAN' ? sdR : sdS;
-        var dt = ms[2] > 0 ? ms[2] : (ms[4] && ct && ct.dt > 0 ? ct.dt : P.dtSB);
-        var Wlt = dt + P.op, X = U2 / P.hk * Wlt, Yss = P.sf * V2 * Math.sqrt(Wlt / P.hk);
-        var Z = roundup(Yss + X), AA = roundup(Z + U2 * P.maxM);
         if (!(r.price > 0) && ms[3] > 0) r.price = ms[3];
-        var stS = U2 === 0 ? 'TIDAK DIPAKAI' : W >= Z ? 'CUKUP' : AT >= Z ? 'MENUNGGU PO' : Math.max(w201, w202) > 0 ? 'BISA STO' : 'PERLU PENGADAAN';
-        var sto = stS === 'BISA STO' ? Math.min(Math.max(0, AA - AT), Math.max(w201, w202)) : 0;
-        var proc = stS === 'BISA STO' || stS === 'PERLU PENGADAAN' ? Math.max(0, AA - AT - sto) : 0;
+        r._sb = { avgS: avgS, avgR: avgR, sdS: sdS, sdR: sdR, basis: r.basis, dt: ms[2] > 0 ? ms[2] : (ms[4] && ct && ct.dt > 0 ? ct.dt : P.dtSB), W: W, AT: AT, w201: w201, w202: w202, price: r.price };
+        var cs = calcSB(r._sb, input.adj && input.adj[m], P), stS = cs.rStatus, proc = cs.qtyOrder, sto = cs.stoQty;
         // level setara General Material (untuk kartu ringkasan): Kritis = di bawah safety stock, Re-order = di bawah ROP
-        r.lvl = U2 === 0 ? '' : W >= Z ? 'AMAN' : AT >= Z ? 'MENUNGGU PO' : W < Yss ? 'KRITIS' : 'RE-ORDER';
-        Object.assign(r, { sb: true, avg: U2, sd: V2, dt: dt, lt: Wlt, ltStock: X, ss: Yss, rop: Z, max: AA, status: stS, stoQty: sto,
+        r.lvl = cs.lvl; r.sbAdj = cs.adj;
+        Object.assign(r, { sb: true, avg: cs.rAvg, sd: cs.rSd, dt: cs.rDt, lt: cs.rLt, ltStock: cs.rLtStock, ss: cs.rSs, rop: cs.rRop, max: cs.rMax, status: stS, stoQty: sto,
           stoFrom: stS === 'BISA STO' ? (w201 >= w202 ? P.p2 : P.p3) : '', procQty: proc, procVal: proc * (r.price || 0) });
         var n2 = [];
         if (proc > 0) n2.push(sto > 0 ? 'Stok ' + P.p2 + '/' + P.p3 + ' hanya cukup sebagian – sisa via pengadaan' : 'Stok ' + P.p2 + '/' + P.p3 + ' kosong – perlu pengadaan via kontrak');
@@ -252,8 +270,9 @@
       var bIn = { sumR: sumR, sumS: sumS, sdR: sdR, sdS: sdS, bR: bR, bS: bS, basis: basis, ctDt: ct && ct.dt > 0 ? ct.dt : null, W: W, AT: AT, tier: tier, isSB: isSB, sisa: r.sisa, price: r.price };
       var cr = calcRutin(bIn, (input.adj || {})[m] || null, P);
       var G = cr.rAvg, M = cr.rDt, R = cr.rSs, AI = cr.qtySaran, AJ = cr.qtyKontrak, status = cr.rStatus;
-      var r2 = cr; r._b = bIn; r.adj = cr.adj; tier = cr.tierUsed; r.tier = tier;
+      var r2 = cr; r._b = bIn; r.adj = isSB ? r.sbAdj : cr.adj; tier = cr.tierUsed; r.tier = tier;
       Object.assign(r, r2);
+      if (isSB) r.adj = r.sbAdj;
       if (!isSB) { r.ss = cr.rSs; r.rop = cr.rRop; r.max = cr.rMax; r.avg = cr.rAvg; r.sd = cr.rSd; r.dt = cr.rDt; r.lt = cr.rLt; r.ltStock = cr.rLtStock; r.status = status; r.basis = cr.basisUsed; }
       r.sto = (status === 'KRITIS' || status === 'RE-ORDER') && Math.max(w201, w202) > 0;
       r.stoFromR = r.sto ? (w201 >= w202 ? P.p2 : P.p3) : '';
@@ -316,7 +335,7 @@
     return out;
   }
 
-  root.ROP = { calcRutin: calcRutin, BASIS: BASIS, FMB: FMB, DEF_BASIS: DEF_BASIS, compute: compute, aging: aging, classify: classify, DEFAULT_P: DEFAULT_P, edate: edate };
+  root.ROP = { calcRutin: calcRutin, calcSB: calcSB, BASIS: BASIS, FMB: FMB, DEF_BASIS: DEF_BASIS, compute: compute, aging: aging, classify: classify, DEFAULT_P: DEFAULT_P, edate: edate };
 
   // ======================= UI =======================
   root.RopModule = function (ctx) {
@@ -616,7 +635,7 @@
         (!isSB && r.sto ? '<div class="rop-note warn">⇄ BISA STO – tersedia W201: ' + q0(r.w201) + ' · W204: ' + q0(r.w202) + ' ' + esc(r.u) + '. Pertimbangkan STO dari ' + esc(r.stoFromR) + ' sebelum PR/PO.</div>' : '') +
         (r.notes && r.notes.length ? '<div class="rop-note">Catatan: ' + esc(r.notes.join(' · ')) + '</div>' : '') +
         ((stName === 'KRITIS' || stName === 'RE-ORDER') && r.qtyOrder > 0 && ctx.addOrder ? '<div style="margin-top:10px"><button class="btn primary" data-rop-order="' + esc(r.m) + '" data-qty="' + r.qtyOrder + '">+ Masukkan ke Call Order (' + q0(r.qtyOrder) + ' ' + esc(r.u) + ')</button> <button class="btn" data-act="analisa" data-m="' + esc(r.m) + '">Analisa Material (MB51)</button> ' + adjBtn(r, isSB) + '</div>' : '<div style="margin-top:10px"><button class="btn sm" data-act="analisa" data-m="' + esc(r.m) + '">Analisa Material (MB51)</button> ' + adjBtn(r, isSB) + '</div>') +
-        (!isSB && !vb ? adjPanel(r, R) : '') +
+        (!vb ? adjPanel(r, R) : '') +
         '</div>';
       if (cmp) html += compareCard(cmp, vb || R.basis.cfg.use, R);
       // panel info
@@ -829,18 +848,17 @@
       ['lot', 'Kelipatan order (MOQ / per pack)', 'n'], ['qty', 'Qty to be order (langsung)', 'n']
     ];
     function adjBtn(r, isSB) {
-      if (isSB) return '';
       var can = !!(ctx.canAdjust && ctx.canAdjust());
       return '<button class="btn' + (r.adj ? ' warn' : '') + '" data-adj-open="' + esc(r.m) + '">' + (can ? '✎ Adjust perhitungan' : 'Lihat rumus perhitungan') + (r.adj ? ' (aktif)' : '') + '</button>';
     }
     function adjAuto(r) {
       // nilai otomatis tanpa penyesuaian (untuk placeholder & pembanding)
-      return root.ROP.calcRutin(r._b, null, cache.P || DEFAULT_P);
+      return r.sb && r._sb ? root.ROP.calcSB(r._sb, null, cache.P || DEFAULT_P) : root.ROP.calcRutin(r._b, null, cache.P || DEFAULT_P);
     }
     function adjPanel(r, R) {
       if (ui.adjOpen !== r.m || !r._b) return '';
       var can = !!(ctx.canAdjust && ctx.canAdjust()), dis = can ? '' : ' disabled', a = r.adj || {}, A = adjAuto(r), P = cache.P || DEFAULT_P;
-      var auto = { basis: 'Otomatis (tertinggi: ' + r._b.basis + ')', avg: nf2.format(A.rAvg), sd: nf2.format(A.rSd), sf: String(P.sf), dt: String(A.rDt), op: String(P.op), maxM: String(P.maxM), ss: nf2.format(A.rSs), rop: nf0.format(A.rRop), max: nf0.format(A.rMax), lot: 'tidak ada', qty: 'hasil rumus' };
+      var auto = { basis: 'Otomatis (tertinggi: ' + (r.sb && r._sb ? r._sb.basis : r._b.basis) + ')', avg: nf2.format(A.rAvg), sd: nf2.format(A.rSd), sf: String(P.sf), dt: String(A.rDt), op: String(P.op), maxM: String(P.maxM), ss: nf2.format(A.rSs), rop: nf0.format(A.rRop), max: nf0.format(A.rMax), lot: 'tidak ada', qty: 'hasil rumus' };
       var field = function (f) {
         var k = f[0], v = a[k] != null ? a[k] : '';
         if (f[2] === 'sel') return '<label class="adj-f"><span>' + f[1] + '</span><select class="input sm" data-adj="basis"' + dis + '><option value="">' + esc(auto.basis) + '</option><option value="STATIS"' + (v === 'STATIS' ? ' selected' : '') + '>STATIS (Jan ' + (R.year - 2) + ' – Des ' + (R.year - 1) + ')</option><option value="BERJALAN"' + (v === 'BERJALAN' ? ' selected' : '') + '>BERJALAN (24 bln s.d. cut-off)</option></select></label>';
@@ -852,9 +870,9 @@
         (r.adj ? '<span class="small muted">Disesuaikan' + (a.by ? ' oleh <b>' + esc(a.by) + '</b>' : '') + (a.at ? ' · ' + fd(String(a.at).slice(0, 10)) : '') + '</span>' : '<span class="small muted">Belum ada penyesuaian — semua memakai rumus otomatis</span>') + '</div>' +
         '<p class="small muted" style="margin:6px 0 10px">Kosongkan kolom untuk memakai nilai otomatis (tertulis di dalam kolom). Isi <b>parameter</b> agar Safety Stock, ROP, Max dan Qty dihitung ulang dengan rumus, atau isi kolom <b>(langsung)</b> untuk menimpa hasilnya. Penyesuaian berlaku untuk semua pengguna dan ikut ke Notifikasi Re-Order Point.</p>' +
         grp('1. Parameter pemakaian', ['basis', 'avg', 'sd']) + grp('2. Parameter lead time &amp; stok', ['sf', 'dt', 'op', 'maxM']) + grp('3. Timpa hasil langsung (opsional)', ['ss', 'rop', 'max']) + grp('4. Quantity to be order', ['lot', 'qty']) +
-        '<div class="adj-g"><div class="adj-grid">' +
+        '<div class="adj-g"><div class="adj-grid">' + (r.sb ? '' :
         '<label class="adj-f"><span>Masuk notifikasi (fast moving)</span><select class="input sm" data-adj="fm"' + dis + '><option value="">Otomatis (' + esc(r._b.tier || 'NON-FM') + ')</option><option value="ya"' + (a.fm === 'ya' ? ' selected' : '') + '>Paksa masuk notifikasi</option><option value="tidak"' + (a.fm === 'tidak' ? ' selected' : '') + '>Keluarkan dari notifikasi</option></select></label>' +
-        '<label class="adj-f" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" data-adj="noCap"' + (a.noCap ? ' checked' : '') + dis + '> <span>Abaikan batas sisa nilai kontrak</span></label>' +
+        '<label class="adj-f" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" data-adj="noCap"' + (a.noCap ? ' checked' : '') + dis + '> <span>Abaikan batas sisa nilai kontrak</span></label>') +
         '<label class="adj-f" style="grid-column:1/-1"><span>Alasan / catatan penyesuaian</span><input class="input sm" data-adj="note" value="' + esc(a.note || '') + '" placeholder="mis. pemakaian proyek X sudah selesai, kontrak MOQ 10 pcs"' + dis + '></label></div></div>' +
         '<div id="adjPrev"></div>' +
         (can ? '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn primary sm" id="adjSave">Simpan penyesuaian</button>' + (r.adj ? '<button class="btn sm danger" id="adjDel">Hapus penyesuaian (kembali otomatis)</button>' : '') + '<button class="btn sm" id="adjClose">Tutup</button></div>' : '<div style="margin-top:10px"><button class="btn sm" id="adjClose">Tutup</button></div>') +
@@ -866,6 +884,7 @@
         '<li><b>Lead time stock</b> = G ÷ ' + P.hk + ' × N &nbsp;·&nbsp; <b>ROP / Min</b> = ⌈SS + lead time stock⌉.</li>' +
         '<li><b>Max</b> = ⌈ROP + G × ' + P.maxM + ' bulan⌉ (bulan cover bisa diubah).</li>' +
         '<li><b>Status</b>: stok tersedia (aktual − reservasi) ≥ ROP → AMAN · tersedia + PO outstanding ≥ ROP → MENUNGGU PO · tersedia &lt; SS → KRITIS · selain itu RE-ORDER. Hanya material fast moving (Tier 1/2) yang masuk notifikasi.</li>' +
+        (r.sb ? '<li><b>D&amp;P · Chemical · OCTG</b>: G memakai rata-rata tertinggi (statis/berjalan); delivery time dari master ROP / kontrak (default ' + P.dtSB + ' HK). Status: tersedia ≥ ROP → CUKUP · tersedia + PO ≥ ROP → MENUNGGU PO · stok ' + P.p2 + '/' + P.p3 + ' ada → BISA STO · selain itu PERLU PENGADAAN. Saran STO = min(Max − (tersedia + PO), stok field lain); Qty pengadaan = sisanya.</li>' : '') +
         '<li><b>Qty to be order</b> = Max − (tersedia + PO outstanding), dibatasi sisa nilai kontrak ÷ harga satuan, lalu dibulatkan ke atas ke kelipatan order (bila diisi). Est. nilai = qty × harga satuan.</li></ol></details>' +
         '</div>';
     }
@@ -881,14 +900,14 @@
     }
     function adjPreview(view, r) {
       var box = view.querySelector('#adjPrev'); if (!box) return;
-      var A = adjAuto(r), B = root.ROP.calcRutin(r._b, adjRead(view), cache.P || DEFAULT_P);
+      var A = adjAuto(r), B = r.sb && r._sb ? root.ROP.calcSB(r._sb, adjRead(view), cache.P || DEFAULT_P) : root.ROP.calcRutin(r._b, adjRead(view), cache.P || DEFAULT_P);
       var row = function (l, x, y, f) { var ch = Math.abs((+x || 0) - (+y || 0)) > 1e-9 || (typeof x === 'string' && x !== y); return '<tr' + (ch ? ' class="rb-act"' : '') + '><td>' + l + '</td><td class="num">' + f(x) + '</td><td class="num">' + f(y) + '</td></tr>'; };
       var st = function (s) { return s ? badge(s) : '<span class="small muted">non-FM</span>'; };
       box.innerHTML = '<div class="table-wrap" style="margin-top:10px"><table class="grid"><thead><tr><th>Hasil</th><th class="num">Otomatis</th><th class="num">Setelah penyesuaian</th></tr></thead><tbody>' +
         row('Rata-rata / bulan (G)', A.rAvg, B.rAvg, q1) + row('Std dev (H)', A.rSd, B.rSd, q1) + row('Lead time (HK)', A.rLt, B.rLt, q0) +
         row('Safety stock', A.rSs, B.rSs, q1) + row('ROP / Min', A.rRop, B.rRop, q0) + row('Max', A.rMax, B.rMax, q0) +
         '<tr' + (A.rStatus !== B.rStatus ? ' class="rb-act"' : '') + '><td>Status</td><td class="num">' + st(A.rStatus) + '</td><td class="num">' + st(B.rStatus) + '</td></tr>' +
-        row('Qty to be order', A.qtyOrder, B.qtyOrder, q0) + row('Est. nilai order', A.valOrder, B.valOrder, function (v) { return rp(v); }) +
+        (r.sb ? row('Saran STO', A.stoQty, B.stoQty, q0) : '') + row(r.sb ? 'Qty pengadaan' : 'Qty to be order', A.qtyOrder, B.qtyOrder, q0) + row('Est. nilai order', A.valOrder, B.valOrder, function (v) { return rp(v); }) +
         '</tbody></table></div>';
     }
     function bindAdj(view, r) {
