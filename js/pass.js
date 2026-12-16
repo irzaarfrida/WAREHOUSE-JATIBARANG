@@ -1,7 +1,7 @@
 /*
  * Pass Keluar Barang (material keluar dari Warehouse Field Jatibarang).
  *
- * Alur: Cari Material → centang OUT → Call Order bagian "Material Keluar" → isi jumlah, kendaraan, driver,
+ * Alur: Cari Material → centang OUT → Pass Keluar bagian "Ajukan Material Keluar" → isi jumlah, kendaraan, driver,
  * pemohon, penerima → Ajukan → Owner / Co-Owner approve (nama & tanda tangan penyetuju otomatis menjadi
  * "Pengirim") → PDF Pass Keluar Barang (A5 landscape, sama seperti format sistem pass keluar).
  *
@@ -106,15 +106,15 @@
       var tabs = [ST.pending, ST.ok, ST.no, ST.cancel, 'Semua'];
       var list = P.filt === 'Semua' ? all : all.filter(function (r) { return r.status === P.filt; });
       var mySign = P.signs.users[S.user.id];
-      v.innerHTML = (ro() ? '' : manualCard()) +
+      v.innerHTML = (ro() ? '' : (ctx.outForm ? ctx.outForm() : '') + manualCard()) +
         (canApprove() && !mySign ? '<div class="card card-pad remind-card">Anda belum mengatur <b>nama &amp; tanda tangan</b> untuk Pass Keluar. Atur di <a href="#/pengaturan">Pengaturan → Tanda tangan Pass Keluar</a> sebelum approve.</div>' : '') +
         '<div class="card card-pad toolbar" style="margin-bottom:14px">' + tabs.map(function (t) {
           var n = t === 'Semua' ? all.length : (cnt[t] || 0);
           return '<span class="chip-toggle' + (P.filt === t ? ' on' : '') + '" data-pa="tab" data-v="' + esc(t) + '">' + esc(t) + ' <b>' + n + '</b></span>';
-        }).join('') + '<span class="spacer"></span><button class="btn" data-pa="refresh">Muat ulang</button>' + (ro() ? '' : '<a class="btn primary" href="#/call-order">+ Ajukan dari Call Order</a>') + '</div>' +
+        }).join('') + '<span class="spacer"></span><button class="btn" data-pa="refresh">Muat ulang</button>' + '' + '</div>' +
         (list.length ? '<div class="card"><div class="table-wrap"><table class="grid pass-table"><thead><tr><th>No. Pass / Tanggal</th><th>Dikirim ke</th><th>Material</th><th>Kendaraan / Driver</th><th>Pemohon → Penerima</th><th>Status</th><th></th></tr></thead><tbody>' +
           list.map(rowHtml).join('') + '</tbody></table></div></div>'
-          : '<div class="card empty"><h3>Tidak ada pass ' + esc(P.filt === 'Semua' ? '' : P.filt.toLowerCase()) + '</h3><p>Pilih material di <b>Cari Material</b> → centang <b>OUT</b> → isi di <b>Call Order</b> bagian Material Keluar → Ajukan.</p></div>');
+          : '<div class="card empty"><h3>Tidak ada pass ' + esc(P.filt === 'Semua' ? '' : P.filt.toLowerCase()) + '</h3><p>Pilih material di <b>Cari Material</b> → centang <b>OUT</b> → isi di bagian <b>Ajukan Material Keluar</b> di atas → Ajukan.</p></div>');
     }
     function rowHtml(r) {
       var acts = ['<button class="btn sm" data-pa="pdf" data-id="' + esc(r.id) + '">' + (r.status === ST.ok ? 'Download PDF' : 'Preview') + '</button>'];
@@ -211,24 +211,25 @@
     function manualCard() {
       var n = ctx.manualCount();
       return '<div class="card card-pad" id="manualOut" style="margin-bottom:14px"><h4 class="section-title">Tambah material manual (Non Stock)</h4>' +
-        '<p class="small muted" style="margin-top:0">Untuk material yang tidak ada di data stok SAP. Setelah ditambahkan, material masuk ke <b>Call Order → Material Keluar</b> — lengkapi jumlah &amp; data pass seperti biasa, alur approval &amp; PDF sama.</p>' +
+        '<p class="small muted" style="margin-top:0">Untuk material yang tidak ada di data stok SAP. Setelah ditambahkan, material masuk ke <b>Ajukan Material Keluar</b> di atas — lengkapi jumlah &amp; data pass seperti biasa, alur approval &amp; PDF sama.</p>' +
         '<div class="manual-grid">' +
         '<label class="fleet-fld"><span>KIMAP / No. Material</span><input class="input mono" id="mnM" placeholder="mis. K480900120 (kosongkan bila tidak ada)"></label>' +
         '<label class="fleet-fld"><span>Deskripsi material *</span><input class="input" id="mnD" placeholder="mis. PAINT, ALKYD ENAMEL, YELLOW, 5LTR"></label>' +
         '<label class="fleet-fld"><span>UOM *</span><input class="input" id="mnU" list="uomList" value="PCS"><datalist id="uomList">' + UOMS.map(function (u) { return '<option value="' + u + '">'; }).join('') + '</datalist></label>' +
         '<label class="fleet-fld"><span>Jumlah</span><input class="input" id="mnQ" type="number" min="0" step="any" placeholder="bisa diisi nanti"></label>' +
-        '<div class="fleet-fld"><span>&nbsp;</span><button class="btn primary" data-pa="manual-add">+ Tambah ke Call Order</button></div></div>' +
-        (n ? '<div class="small" style="margin-top:8px"><b>' + n + '</b> material non-stock sudah ada di Call Order. <a href="#/call-order">Buka Call Order →</a></div>' : '') + '</div>';
+        '<div class="fleet-fld"><span>&nbsp;</span><button class="btn primary" data-pa="manual-add">+ Tambah</button></div></div>' +
+        (n ? '<div class="small" style="margin-top:8px"><b>' + n + '</b> material non-stock ada di daftar <b>Ajukan Material Keluar</b> di atas.</div>' : '') + '</div>';
     }
     function addManual() {
       var m = ($('#mnM').value || '').trim().toUpperCase(), d = ($('#mnD').value || '').trim().toUpperCase(), u = ($('#mnU').value || '').trim().toUpperCase(), q = $('#mnQ').value;
       if (!d) { toast('Isi deskripsi material', true); $('#mnD').focus(); return; }
       if (!u) { toast('Isi UOM', true); return; }
       ctx.addManualOut({ m: m, d: d, u: u, qty: q === '' ? null : +q });
-      toast('Ditambahkan ke Call Order: ' + d);
+      toast('Ditambahkan ke Material Keluar: ' + d);
       ['mnM', 'mnD', 'mnQ'].forEach(function (id) { $('#' + id).value = ''; });
       var box = document.getElementById('manualOut');
       if (box) box.outerHTML = manualCard();
+      var of = document.getElementById('outForm'); if (of && ctx.outForm) of.outerHTML = ctx.outForm();
       var f = document.getElementById('mnD'); if (f) f.focus();
     }
 

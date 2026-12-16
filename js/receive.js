@@ -1491,7 +1491,7 @@
         if (lookupOA(d)) {
           var nF = itemsEmpty(d) ? fillFromOA(d) : 0;
           toast(nF ? nF + ' material kontrak ' + d.h.oa + ' dimuat di Bagian C — isi Qty yang diterima, hapus baris yang tidak dikirim' : 'Vendor & harga terisi dari kontrak ' + d.h.oa);
-        } else toast('Kontrak ' + d.h.oa + ' tidak ada di data ME3M — isi material manual', true);
+        } else toast('Kontrak ' + d.h.oa + ' tidak ada di data ME2M — isi material manual', true);
         rerender(); return;
       }
       if ((path === 'h.vendorId' || path === 'h.vendor') && lookupVendor(d)) { rerender(); return; }

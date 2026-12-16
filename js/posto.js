@@ -3,7 +3,7 @@
  * Sumber: detail transaksi ZMB51 (sudah ada di website), plant W202:
  *   MASUK  : mvt 101 (GR) dikurangi 102 (batal GR) dengan No PO berawalan 425 (PO STO)
  *   KELUAR : mvt 351 (GI ke stok in transit / plant lain) dikurangi 352 (batal GI)
- * Dikelompokkan per arah + No PO STO; status masuk dibantu ME3M bila PO-nya ada.
+ * Dikelompokkan per arah + No PO STO; status masuk dibantu ME2M bila PO-nya ada.
  */
 (function (root) {
   'use strict';
@@ -47,7 +47,7 @@
           if (!g.last || r[0] > g.last) g.last = r[0];
         });
       });
-      // PO outstanding dari ME3M (bila PO STO-nya ikut tertarik)
+      // PO outstanding dari ME2M (bila PO STO-nya ikut tertarik)
       var poOpen = {};
       ((S.ds && S.ds.oa && S.ds.oa.pos) || []).forEach(function (x) {
         if (String(x.po || '').indexOf(PREFIX) !== 0) return;
@@ -134,7 +134,7 @@
               }).join('') + '</tbody></table></td></tr>' : '');
         }).join('') + '</tbody></table></div>' +
         (rows.length > ui.limit ? '<div style="text-align:center;margin-top:10px"><button class="btn sm" id="psMore">Tampilkan lebih banyak (' + (rows.length - ui.limit) + ' lagi)</button></div>' : '');
-      html += '<div class="small muted" style="margin-top:10px">Sumber: detail transaksi ZMB51 plant ' + HOME + '. <b>⬇ Masuk ke Jatibarang</b> = mvt <b>101</b> dikurangi <b>102</b> (batal) dengan No PO berawalan <b>' + PREFIX + '</b> (PO STO); status "Sebagian diterima" muncul bila PO STO itu ada di ME3M dan masih punya qty outstanding. <b>⬆ Keluar dari Jatibarang</b> = mvt <b>351</b> (kirim ke plant lain / stok in transit) dikurangi <b>352</b> (batal kirim). Qty &amp; nilai ditampilkan positif untuk kedua arah.</div></div>';
+      html += '<div class="small muted" style="margin-top:10px">Sumber: detail transaksi ZMB51 plant ' + HOME + '. <b>⬇ Masuk ke Jatibarang</b> = mvt <b>101</b> dikurangi <b>102</b> (batal) dengan No PO berawalan <b>' + PREFIX + '</b> (PO STO); status "Sebagian diterima" muncul bila PO STO itu ada di ME2M dan masih punya qty outstanding. <b>⬆ Keluar dari Jatibarang</b> = mvt <b>351</b> (kirim ke plant lain / stok in transit) dikurangi <b>352</b> (batal kirim). Qty &amp; nilai ditampilkan positif untuk kedua arah.</div></div>';
       view.innerHTML = html;
       bind(view, list, det);
     }

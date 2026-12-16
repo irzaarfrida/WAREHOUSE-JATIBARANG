@@ -146,7 +146,7 @@
   var E_LBL = ['Forecast kebutuhan operasi', 'Material Replenishment', 'Stock mencapai Reorder Point', 'Shutdown / Turn Around', 'Emergency Requirement', 'Permintaan User Department'];
   function pageHtml(g) {
     var f = g.f, n = g.items.length;
-    var A = [['Tanggal Pengajuan', inp('f.tgl', f.tgl)], ['Unit Kerja', inp('f.unit', f.unit)], ['Lokasi Operasi', inp('f.lokasi', f.lokasi)], ['Vendor / Kontraktor', inp('f.vendor', f.vendor)], ['Nomor Kontrak Induk', inp('f.oa', f.oa)], ['Jenis Pengajuan', inp('f.jenis', f.jenis)]];
+    var A = [['Tanggal Create KK Pengajuan', inp('f.tgl', f.tgl)], ['Unit Kerja', inp('f.unit', f.unit)], ['Lokasi Operasi', inp('f.lokasi', f.lokasi)], ['Vendor / Kontraktor', inp('f.vendor', f.vendor)], ['Nomor Kontrak Induk', inp('f.oa', f.oa)], ['Jenis Pengajuan', inp('f.jenis', f.jenis)]];
     var C = g.items.map(function (it, i) {
       return '<tr><td class="c b">' + (i + 1) + '</td><td>' + x(it.m) + '</td><td>' + ta('i.' + i + '.desc', it.desc, 2) + '</td><td style="width:54px">' + inp('i.' + i + '.uom', it.uom, 'n') + '</td><td style="width:70px">' + ninp('i.' + i + '.qty', it.qty) + '</td><td style="width:110px">' + ninp('i.' + i + '.price', it.price) + '</td><td class="r kk-calc" data-calc="nilai.' + i + '" style="width:120px"></td></tr>';
     }).join('') + (n > 1 ? '<tr><td></td><td></td><td class="b">TOTAL</td><td></td><td></td><td></td><td class="r b kk-calc" data-calc="total"></td></tr>' : '');
@@ -206,5 +206,95 @@
     el.oninput = on; el.onchange = on;
     el.onfocusout = (function (e) { var t = e.target, k = t.getAttribute && t.getAttribute('data-k'); if (k && k.indexOf('i.') === 0 && NUMK.test(k.split('.').slice(2).join('.')) && t.value.trim()) { var v = num(t.value); if (v != null) t.value = q(v); } });
   }
-  root.KertasRO = { build: build, editor: editor, total: gTotal, money: money, _toTpl: toTpl };
+  // ---------- tampilan baca-saja (riwayat) & PDF ----------
+  function staticHtml(g) {
+    var d = document.createElement('div'); d.innerHTML = pageHtml(g); refresh(d, g);
+    d.querySelectorAll('input,textarea').forEach(function (e) {
+      if (e.type === 'checkbox') { e.replaceWith(document.createTextNode(e.checked ? '☒ ' : '☐ ')); return; }
+      var sp = document.createElement('span'); sp.className = 'kk-v' + (e.classList.contains('n') ? ' n' : '');
+      sp.textContent = e.value || (e.hasAttribute('data-cov') ? e.placeholder : '') || '';
+      if (e.tagName === 'TEXTAREA') sp.style.whiteSpace = 'pre-wrap';
+      e.replaceWith(sp);
+    });
+    return d.innerHTML;
+  }
+  var CSS_RO = '.kk-v{display:inline-block;min-width:1em}.kk-v.n{display:block;text-align:center}.kk-page .small{font-size:11px}.kk-page .muted{color:#667}';
+  function viewer(el, groups) {
+    css(); if (!document.getElementById('kkCssRo')) { var st = document.createElement('style'); st.id = 'kkCssRo'; st.textContent = CSS_RO; document.head.appendChild(st); }
+    el.innerHTML = groups.map(function (g) { return '<div class="kk-wrap">' + staticHtml(g) + '</div>'; }).join('');
+  }
+  // PDF: halaman dicetak lewat dialog Print browser (pilih "Save as PDF"), tanpa pop-up
+  function pdf(groups, title) {
+    var html = groups.map(function (g) { return staticHtml(g); }).join('<div style="page-break-after:always"></div>');
+    var f = document.createElement('iframe'); f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
+    document.body.appendChild(f);
+    var d = f.contentWindow.document;
+    d.open(); d.write('<!DOCTYPE html><html><head><meta charset="utf-8"><title>' + x(title || 'Kertas Kerja RO') + '</title><style>' + CSS + CSS_RO +
+      '@page{size:A4;margin:14mm}body{margin:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}.kk-page{box-shadow:none;padding:0;width:auto}.kk-t tr{break-inside:avoid}</style></head><body>' + html + '</body></html>'); d.close();
+    return new Promise(function (res) {
+      setTimeout(function () { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) {} setTimeout(function () { f.remove(); res(); }, 1500); }, 300);
+    });
+  }
+  // PDF file sungguhan (A4): halaman kertas kerja digambar ke kanvas lalu dipotong per halaman di batas baris tabel
+  function loadJsPDF() {
+    if (root.jspdf) return Promise.resolve(root.jspdf.jsPDF);
+    return new Promise(function (resolve, reject) {
+      var s = document.createElement('script'); s.src = 'vendor/jspdf.umd.min.js';
+      s.onload = function () { resolve(root.jspdf.jsPDF); }; s.onerror = function () { reject(new Error('Library PDF gagal dimuat')); };
+      document.head.appendChild(s);
+    });
+  }
+  function svgImg(node, w, h, cssText) {
+    var xml = new XMLSerializer().serializeToString(node);
+    var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '"><foreignObject x="0" y="0" width="100%" height="100%">' +
+      '<div xmlns="http://www.w3.org/1999/xhtml" style="width:' + w + 'px;background:#fff"><style>' + cssText.replace(/</g, '\\3c ') + '</style>' + xml + '</div></foreignObject></svg>';
+    return new Promise(function (res, rej) { var im = new Image(); im.onload = function () { res(im); }; im.onerror = function () { rej(new Error('Gagal menggambar kertas kerja')); }; im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg); });
+  }
+  async function pdfBlob(groups) {
+    css();
+    var JsPDF = await loadJsPDF(), W = 794, PH = Math.round(W * 297 / 210), M = 34, USE = PH - 2 * M, SC = 2;
+    var CSSX = CSS + CSS_RO + '.kk-page{box-shadow:none;border-radius:0;width:' + W + 'px;max-width:none;box-sizing:border-box;padding:24px 56px 30px}';
+    // diukur di shadow DOM (terpisah dari CSS website) supaya tata letak sama persis dengan yang digambar
+    var outer = document.createElement('div'); outer.style.cssText = 'position:fixed;left:-20000px;top:0;width:' + W + 'px;all:initial';
+    outer.style.position = 'fixed'; outer.style.left = '-20000px'; outer.style.top = '0'; document.body.appendChild(outer);
+    var sh = outer.attachShadow ? outer.attachShadow({ mode: 'open' }) : outer;
+    var host = document.createElement('div'); host.style.cssText = 'width:' + W + 'px;background:#fff';
+    var st = document.createElement('style'); st.textContent = CSSX; sh.appendChild(st); sh.appendChild(host);
+    var doc = new JsPDF({ unit: 'pt', format: 'a4' }), pw = doc.internal.pageSize.getWidth(), k = pw / W, first = true;
+    try {
+      for (var gi = 0; gi < groups.length; gi++) {
+        var wrap = document.createElement('div'); wrap.innerHTML = staticHtml(groups[gi]); host.appendChild(wrap);
+        var page = wrap.firstElementChild, top0 = page.getBoundingClientRect().top, H = Math.ceil(page.getBoundingClientRect().height);
+        var cuts = [];
+        page.querySelectorAll('tr').forEach(function (e) { cuts.push(e.getBoundingClientRect().bottom - top0); });
+        page.querySelectorAll('h2,.kk-cap,.kk-note,.kk-ck label').forEach(function (e) { cuts.push(e.getBoundingClientRect().top - top0); });
+        cuts = cuts.map(Math.floor).sort(function (a, b) { return a - b; });
+        var im = await svgImg(page, W, H, CSSX);
+        var cv = document.createElement('canvas'); cv.width = W * SC; cv.height = H * SC;
+        var cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height); cx.drawImage(im, 0, 0, cv.width, cv.height);
+        var y = 0;
+        while (y < H - 2) {
+          var lim = y + USE, end = H;
+          if (lim < H) { end = lim; for (var i = cuts.length - 1; i >= 0; i--) if (cuts[i] <= lim && cuts[i] > y + 150) { end = cuts[i]; break; } }
+          var sl = document.createElement('canvas'); sl.width = W * SC; sl.height = Math.ceil((end - y) * SC);
+          var sx = sl.getContext('2d'); sx.fillStyle = '#fff'; sx.fillRect(0, 0, sl.width, sl.height); sx.drawImage(cv, 0, y * SC, sl.width, sl.height, 0, 0, sl.width, sl.height);
+          if (!first) doc.addPage(); first = false;
+          doc.addImage(sl.toDataURL('image/jpeg', 0.92), 'JPEG', 0, M * k, pw, (end - y) * k);
+          y = end;
+        }
+        wrap.remove();
+      }
+    } finally { outer.remove(); }
+    return doc.output('blob');
+  }
+  function save(blob, name) {
+    var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+  }
+  // unduh PDF; bila gagal dibuat (browser lama), jatuh ke dialog Print
+  async function pdfFile(groups, name) {
+    try { var b = await pdfBlob(groups); save(b, name + '.pdf'); return b; }
+    catch (e) { console.warn('pdf', e); await pdf(groups, name); return null; }
+  }
+  root.KertasRO = { build: build, editor: editor, viewer: viewer, pdf: pdf, pdfBlob: pdfBlob, pdfFile: pdfFile, total: gTotal, money: money, _toTpl: toTpl };
 })(this);

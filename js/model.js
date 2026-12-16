@@ -101,7 +101,7 @@
           (zero ? ' (' + zero.toLocaleString('id-ID') + ' baris stok 0 di plant selain ' + homePlants.join('/') + ' diabaikan)' : '') + ', plant ' + (replaced.join(', ') || '-') +
           (skipped.length ? '. Dilewati (data lebih baru sudah ada): ' + skipped.join(', ') : ''));
       } else if (p.type === 'me3n') {
-        // File ME3M cukup ditarik Purchasing Group 8D1 & 875. PG lain yang tidak ada di file baru
+        // File ME2M cukup ditarik Purchasing Group 8D1 & 875. PG lain yang tidak ada di file baru
         // dipertahankan dari data sebelumnya; PG yang ada di file baru diganti seluruhnya.
         // Kontrak dengan seri nomor (4 digit awal, mis. 4650/4600/4740) yang tidak ikut ditarik di file baru untuk PG tsb
         // (filter Document Type berbeda) dan masih berlaku juga dipertahankan agar tidak hilang.
@@ -128,7 +128,7 @@
         keep.forEach(function (x) { keptPg[x.pg || '-'] = 1; });
         var prevPos = ds.oa && ds.oa.pos;
         ds.oa = { pos: p.pos && p.pos.length ? p.pos : (prevPos || []), date: parsed.date, file: parsed.name, rows: p.rows.concat(keep), kept: keep.length ? { pg: Object.keys(keptPg).sort(), rows: keep.length, from: ds.oa.date } : null };
-        notes.push('Kontrak ME3M: ' + p.rows.length.toLocaleString('id-ID') + ' item kontrak (PG ' + Object.keys(pgNew).filter(Boolean).sort().join(', ') + ')' +
+        notes.push('Kontrak ME2M: ' + p.rows.length.toLocaleString('id-ID') + ' item kontrak (PG ' + Object.keys(pgNew).filter(Boolean).sort().join(', ') + ')' +
           (keep.length ? ' + ' + keep.length.toLocaleString('id-ID') + ' item PG ' + Object.keys(keptPg).sort().join(', ') + ' dipertahankan dari data ' + (ds.oa.kept.from || 'sebelumnya') : ''));
       } else if (p.type === 'z7') {
         ds.z7 = { date: parsed.date, file: parsed.name, rows: p.rows, items: p.items || [], sheets: p.sheets || [] };
@@ -145,7 +145,7 @@
       } else if (p.type === 'zen') {
         ds.zen = { date: parsed.date, file: parsed.name, rows: p.rows };
         var nAktif = p.rows.filter(function (x) { return /^aktif$/i.test(x.status || ''); }).length;
-        notes.push('ZEN Tools: ' + p.rows.length + ' kontrak (' + nAktif + ' berstatus Aktif). Melengkapi judul, nilai setelah amandemen, sisa nilai & masa berlaku kontrak ME3M.');
+        notes.push('ZEN Tools: ' + p.rows.length + ' kontrak (' + nAktif + ' berstatus Aktif). Melengkapi judul, nilai setelah amandemen, sisa nilai & masa berlaku kontrak ME2M.');
       } else if (p.type === 'mb51') {
         if (/mb52|me3[nm]/i.test(parsed.name)) notes.push('⚠ Nama file "' + parsed.name + '" tidak sesuai isinya — isi file dikenali sebagai MB51 (pemakaian) dan diproses sebagai MB51. Sebaiknya beri nama mis. ' + parsed.date.slice(5, 7) + '.' + parsed.date.slice(8, 10) + '_ZMB51.XLSX');
         var cur51 = ds.mb51 || { files: [], agg: {}, min: null, max: null };
@@ -262,7 +262,7 @@
     }
     if (ds.oa) ds.oa.rows.forEach(function (l) { if (!pgExcluded(l.pg)) addLine(l); });
     // Monitoring Kontrak Zona 7: lengkapi masa berlaku (termasuk amandemen), nilai & sisa nilai, judul pekerjaan;
-    // kontrak/item yang tidak ada di ME3M ditambahkan dari sheet per OA.
+    // kontrak/item yang tidak ada di ME2M ditambahkan dari sheet per OA.
     if (ds.z7 && ds.z7.rows) {
       var zItems = {};
       (ds.z7.items || []).forEach(function (it) { (zItems[it.po] = zItems[it.po] || []).push(it); });

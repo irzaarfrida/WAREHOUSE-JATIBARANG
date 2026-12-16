@@ -175,7 +175,7 @@
     // File daftar PO / Release Order (43xxxxxxxx) dengan kolom "Outline Agreement": nomor kontrak diambil dari kolom itu
     var fromPO = oaCol >= 0 && c.ve == null;
     if (c.vs == null || c.ve == null) {
-      notes.push('⚠ Kolom masa berlaku (Validity Per. Start / Validity Period End) tidak ada — semua kontrak dianggap masih berlaku. Tarik ME3M dengan kolom tsb agar status aktif/berakhir akurat.');
+      notes.push('⚠ Kolom masa berlaku (Validity Per. Start / Validity Period End) tidak ada — semua kontrak dianggap masih berlaku. Masa berlaku dilengkapi dari List Kontrak Zona 7 / ZEN Tools bila sudah diupload.');
     }
     if (fromPO) notes.push('File berisi daftar PO/Release Order — kontrak dibaca dari kolom "Outline Agreement", harga dari PO terbaru per material.');
     var out = [], byKey = {};
@@ -539,7 +539,7 @@
       }
     });
     if (!found.length) {
-      throw new Error('Format tidak dikenali. Pastikan file berisi export SAP MB52/ZMB52, ME3M/ME3N, atau MB51 dengan baris judul kolom asli.');
+      throw new Error('Format tidak dikenali. Pastikan file berisi export SAP MB52/ZMB52, ME2M, atau MB51 dengan baris judul kolom asli.');
     }
     var wb = XLSX.read(data, { type: 'array', sheets: found.map(function (f) { return f.sheet; }), dense: true });
     var parts = found.map(function (f) {

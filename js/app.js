@@ -51,7 +51,7 @@
   };
 
   // Repo GitHub tempat data website disimpan (bisa diganti di Pengaturan)
-  var APP_VERSION = '20261216f'; // samakan dengan ?v= di index.html setiap rilis
+  var APP_VERSION = '20261216k'; // samakan dengan ?v= di index.html setiap rilis
   var DEFAULT_REPO = 'irzaarfrida/WAREHOUSE-JATIBARANG';
   var GH_BRANCH = 'main';
   var RECENT_MS = 15 * 60 * 1000;
@@ -176,7 +176,7 @@
     if (!st.n || isLihat() || route === 'call-order' || route === 'kertas-ro' || route === 'data' || route === 'pengaturan') { bar.classList.add('hidden'); return; }
     bar.classList.remove('hidden');
     bar.innerHTML = '<span><b>' + st.n + '</b> material dipilih</span>' +
-      '<span class="badge ro">RO ' + st.ro + '</span><span class="badge bau">BAU ' + st.bau + '</span><span class="badge out">OUT ' + st.out + '</span>' +
+      '<span class="badge ro">RO ' + st.ro + '</span><span class="badge bau">BAU ' + st.bau + '</span>' + (st.out ? '<a class="badge out" href="#/pass" title="Material keluar diajukan di halaman Pass Keluar">OUT ' + st.out + '</a>' : '') +
       '<a class="btn primary sm" href="#/call-order">Buka Call Order ' + ICON.arrow + '</a>';
   }
 
@@ -309,9 +309,9 @@
       fmtQ(o.ytd) + '</b> <span class="muted small">' + S.idx.dataYear + '</span></div>' + spark(o.spark);
   }
   function emptyData() {
-    if (!isOwner()) return '<div class="card empty"><div class="ico">' + ICON.upload + '</div><h3>Belum ada data SAP</h3><p>Owner belum meng-upload data SAP. Silakan hubungi Owner.</p></div>';
+    if (!canUploadAny()) return '<div class="card empty"><div class="ico">' + ICON.upload + '</div><h3>Belum ada data SAP</h3><p>Owner belum meng-upload data SAP. Silakan hubungi Owner.</p></div>';
     return '<div class="card empty"><div class="ico">' + ICON.upload + '</div><h3>Belum ada data SAP</h3>' +
-      '<p>Upload file export SAP (MB52/ZMB52 untuk stok, ME3M untuk kontrak, MB51 untuk pemakaian) di halaman Data. ' +
+      '<p>Upload file export SAP (MB52/ZMB52 untuk stok, ME2M untuk kontrak, MB51 untuk pemakaian) di halaman Data. ' +
       'Data disimpan terenkripsi dan hanya bisa dibuka setelah login.</p><a class="btn primary" href="#/data">' + ICON.upload + ' Upload Database</a></div>';
   }
 
@@ -323,11 +323,11 @@
   }
   var TITLES = {
     cari: ['Cari Material', 'Cari dengan KIMAP atau deskripsi, cek stok Zona 7, harga & kontrak sekaligus'],
-    kontrak: ['Kontrak (OA / RO)', 'Daftar Outline Agreement dari ME3M — klik untuk melihat semua material yang bisa ditarik'],
-    'call-order': ['Call Order ke MIM', 'Atur material RO & BAU, lalu export ke template Excel'],
+    kontrak: ['Kontrak (OA / RO)', 'Daftar Outline Agreement dari ME2M — klik untuk melihat semua material yang bisa ditarik'],
+    'call-order': ['Call Order ke MIM', 'RO per kontrak (Word / PDF kertas kerja) & BAU (Excel) — download = disetujui & masuk Riwayat'],
     data: ['Upload Database', 'Data SAP, kontrak, RKM & WPNB yang dipakai website · Owner dapat upload/update langsung di sini'],
     pengaturan: ['Pengaturan', 'Akun, pengguna, koneksi GitHub, Field & kode plant'],
-    riwayat: ['Riwayat Order ke MIM', 'Semua Call Order yang sudah di-export, lengkap dengan tanggal & status'],
+    riwayat: ['Riwayat Order ke MIM', 'Kertas kerja RO yang sudah disetujui (di-download), lengkap dengan tanggal, status & kertas kerjanya'],
     rop: ['Notifikasi Re-Order Point W202', 'General Material · D&P (Drilling & Production) · Chemical · OCTG — Kritis, Re-order, Menunggu PO'],
     'rop-cek': ['Analisis Pergerakan Material', 'Pilih material → safety stock, ROP/Min, Max, RKM, kontrak, PO, pergerakan & aging'],
     wpnb: ['Monitoring WPNB Logistik', 'Rencana kerja & anggaran (WP&B) Logistik Field Jatibarang — realisasi, item yang sudah dibeli & laporan'],
@@ -451,7 +451,7 @@
     var nPlants = ds.stock ? Object.keys(ds.stock.plants).length : 0;
     function k(on, label, val, sub) { items.push('<div class="kpi"><div class="k"><i class="dot ' + (on ? 'on' : '') + '"></i> ' + esc(label) + '</div><div class="v" style="font-size:18px">' + esc(val) + '</div><div class="s">' + esc(sub || '') + '</div></div>'); }
     k(nPlants, 'Stok MB52', nPlants ? (homeDate ? fmtDate(homeDate) : '—') : '—', nPlants ? nPlants + ' plant' : 'belum ada data');
-    k(ds.oa, 'Kontrak ME3M', ds.oa ? fmtDate(ds.oa.date) : '—', ds.oa ? 'tanggal data' : 'belum ada data');
+    k(ds.oa, 'Kontrak ME2M', ds.oa ? fmtDate(ds.oa.date) : '—', ds.oa ? 'tanggal data' : 'belum ada data');
     k(ds.z7, 'Kontrak Zona 7', ds.z7 ? fmtDate(ds.z7.date) : '—', ds.z7 ? ds.z7.rows.length + ' kontrak · nilai & masa berlaku' : 'belum ada data');
     k(ds.rkm, 'RKM', ds.rkm ? fmtDate(ds.rkm.date) : '—', ds.rkm ? ds.rkm.rows.length + ' usulan RKM' : 'belum ada data');
     k(ds.mb25, 'Reservasi MB25', ds.mb25 ? fmtDate(ds.mb25.date) : '—', ds.mb25 ? ds.mb25.rows.length + ' item reservasi open' : 'belum ada data');
@@ -648,7 +648,7 @@
       '<div><h4 class="section-title">Pemakaian ' + esc(homeName()) + ' (24 bulan, MB51)</h4>' +
       (idx.mb51Max ? '<div class="bars">' + bars + '</div><div class="bar-labels">' + labels + '</div>' : '<p class="muted">Data MB51 belum diupload.</p>') + '</div>' +
       orderHistHtml(o) +
-      '<div><h4 class="section-title">Kontrak tersedia (ME3M)</h4>' +
+      '<div><h4 class="section-title">Kontrak tersedia (ME2M)</h4>' +
       (o.oa.length ? '<div class="table-wrap"><table class="grid"><thead><tr><th>OA</th><th>Vendor</th><th class="num">Harga</th><th class="num">Sisa Qty</th><th>Berlaku s/d</th><th></th></tr></thead><tbody>' + oaRows + '</tbody></table></div>'
         : '<p class="muted">Tidak ada kontrak untuk material ini — pertimbangkan BAU dari Field lain.</p>') +
       '</div></div>';
@@ -692,7 +692,7 @@
     if (!h.length) return '';
     return '<div><h4 class="section-title">Riwayat order material ini</h4><div class="table-wrap"><table class="grid"><thead><tr><th>Tanggal</th><th>Order</th><th>Jenis</th><th class="num">Qty</th><th>Keterangan</th></tr></thead><tbody>' +
       h.slice(0, 10).map(function (x) {
-        return '<tr><td class="small">' + fmtDateTime(x.r.createdAt) + '</td><td class="mono small"><a href="#/riwayat">' + esc(x.r.id) + '</a></td><td><span class="badge ' + (x.kind === 'RO' ? 'ro' : 'bau') + '">' + x.kind + '</span></td><td class="num">' + fmtQ(x.qty) + '</td><td class="small">' + esc(x.info) + ' · ' + esc(x.r.status) + '</td></tr>';
+        return '<tr><td class="small">' + fmtDateTime(x.r.createdAt) + '</td><td class="mono small"><a href="#/riwayat">' + esc(x.r.id) + '</a>' + (x.r.status && x.r.status !== ORDER_STATUS[0] ? ' <span class="badge ' + (x.r.status === 'Selesai' ? 'ok' : x.r.status === 'Dibatalkan' ? 'bad' : 'ro') + '">' + esc(x.r.status) + '</span>' : '') + '</td><td><span class="badge ' + (x.kind === 'RO' ? 'ro' : 'bau') + '">' + x.kind + '</span></td><td class="num">' + fmtQ(x.qty) + '</td><td class="small">' + esc(x.info) + ' · ' + esc(x.r.status) + '</td></tr>';
       }).join('') + '</tbody></table></div></div>';
   }
   function closeDrawer() {
@@ -725,7 +725,7 @@
   }
 
   function renderOAList() {
-    if (!S.idx || !S.idx.oaMap.size) { view.innerHTML = S.idx && hasData() ? '<div class="card empty"><div class="ico">' + ICON.doc + '</div><h3>Data ME3M belum ada</h3><p>Upload export ME3M untuk melihat kontrak.</p><a class="btn primary" href="#/data">Upload</a></div>' : emptyData(); return; }
+    if (!S.idx || !S.idx.oaMap.size) { view.innerHTML = S.idx && hasData() ? '<div class="card empty"><div class="ico">' + ICON.doc + '</div><h3>Data ME2M belum ada</h3><p>Upload export ME2M untuk melihat kontrak.</p><a class="btn primary" href="#/data">Upload</a></div>' : emptyData(); return; }
     var cnt = {};
     S.idx.oaMap.forEach(function (h) { cnt[h.pg] = (cnt[h.pg] || 0) + 1; });
     var F = S.oaF, oth = otherPGs();
@@ -769,7 +769,7 @@
       var usedPct = h.tgtHdr > 0 ? Math.min(100, Math.max(0, (1 - h.totalOpen / h.tgtHdr) * 100)) : null;
       return '<a class="card oa-card" href="#/kontrak/' + esc(h.po) + '">' +
         '<div class="toolbar"><span class="po">' + esc(h.po) + '</span><span class="spacer"></span>' +
-        (!h.ve ? '<span class="badge" title="Masa berlaku tidak ada di ME3M, List Kontrak Zona 7 maupun ZEN Tools">Masa berlaku ?</span>' : h.active ? '<span class="badge ' + (dl < 60 ? 'warn' : 'ok') + '">Aktif · ' + dl + ' hari</span>' : '<span class="badge bad">Berakhir</span>') + '</div>' +
+        (!h.ve ? '<span class="badge" title="Masa berlaku tidak ada di ME2M, List Kontrak Zona 7 maupun ZEN Tools">Masa berlaku ?</span>' : h.active ? '<span class="badge ' + (dl < 60 ? 'warn' : 'ok') + '">Aktif · ' + dl + ' hari</span>' : '<span class="badge bad">Berakhir</span>') + '</div>' +
         '<div class="vendor">' + esc(h.vendor) + '</div>' +
         (h.title ? '<div class="small muted" style="margin:2px 0 6px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden" title="' + esc(h.title) + '">' + esc(h.title) + '</div>' : '') +
         (st.cat ? '<div class="cat">' + esc(st.cat) + '</div>' : '') +
@@ -798,7 +798,7 @@
   function renderOADetail(po) {
     if (!S.idx) { view.innerHTML = emptyData(); return; }
     var h = S.idx.oaMap.get(po);
-    if (!h) { view.innerHTML = '<div class="card empty"><h3>Kontrak ' + esc(po) + ' tidak ditemukan</h3><p>Pastikan data ME3M terbaru sudah diupload.</p><a class="btn" href="#/kontrak">' + ICON.back + ' Kembali</a></div>'; return; }
+    if (!h) { view.innerHTML = '<div class="card empty"><h3>Kontrak ' + esc(po) + ' tidak ditemukan</h3><p>Pastikan data ME2M terbaru sudah diupload.</p><a class="btn" href="#/kontrak">' + ICON.back + ' Kembali</a></div>'; return; }
     $('#pageTitle').textContent = 'Kontrak ' + po;
     $('#pageSub').textContent = h.vendor;
     var st = oaStats(h), dl = daysLeft(h.ve);
@@ -808,7 +808,7 @@
       (h.z7 ? '<div class="small muted">' + [h.z7.status ? 'Status Zona 7: <b>' + esc(h.z7.status) + '</b>' : '', h.z7.dt ? 'Delivery time <b>' + h.z7.dt + ' hari</b>' : '', h.z7.tkdn != null ? 'TKDN <b>' + nf0.format(h.z7.tkdn * 100) + '%</b>' : '', h.z7.asal ? 'Asal kontrak <b>' + esc(h.z7.asal) + '</b>' : '', h.z7.real ? 'Realisasi <b>' + fmtBig(h.z7.real, 'IDR') + '</b>' : '', h.z7.veAwal && h.z7.veAwal !== h.z7.ve ? 'Akhir awal ' + fmtDate(h.z7.veAwal) + ' → amandemen ' + fmtDate(h.z7.ve) : '', h.z7.amd ? 'Amandemen: ' + esc(h.z7.amd) : '', h.z7.ket ? esc(h.z7.ket) : ''].filter(Boolean).join(' · ') + '</div>' : '') +
       (h.zen ? '<div class="small muted" style="margin-top:4px">ZEN Tools: ' + [h.zen.status ? 'Status <b>' + esc(h.zen.status) + '</b>' : '', h.zen.jenis ? esc(h.zen.jenis) : '', h.zen.risk ? 'Risiko ' + esc(h.zen.risk) : '', h.zen.real != null ? 'Realisasi <b>' + fmtBig(h.zen.real, h.zen.cur || 'IDR') + '</b>' : '', h.zen.veAwal && h.zen.ve && h.zen.veAwal !== h.zen.ve ? 'Selesai awal ' + fmtDate(h.zen.veAwal) + ' → amandemen ' + fmtDate(h.zen.ve) : '', h.zen.by ? 'Dibuat oleh <b>' + esc(h.zen.by) + '</b>' : ''].filter(Boolean).join(' · ') + '</div>' : '') +
       '<div class="meta muted">' + esc(st.cat) + '</div></div>' +
-      '<div>' + (!h.ve ? '<span class="badge">Masa berlaku tidak ada di ME3M / Kontrak Zona 7 / ZEN Tools</span>' : h.active ? '<span class="badge ' + (dl < 60 ? 'warn' : 'ok') + '">Aktif · sisa ' + dl + ' hari</span>' : '<span class="badge bad">Kontrak berakhir</span>') + '</div></div>' +
+      '<div>' + (!h.ve ? '<span class="badge">Masa berlaku tidak ada di ME2M / Kontrak Zona 7 / ZEN Tools</span>' : h.active ? '<span class="badge ' + (dl < 60 ? 'warn' : 'ok') + '">Aktif · sisa ' + dl + ' hari</span>' : '<span class="badge bad">Kontrak berakhir</span>') + '</div></div>' +
       '<div class="kpis" style="margin:14px 0">' +
       '<div class="kpi"><div class="k">Masa berlaku</div><div class="v" style="font-size:16px">' + fmtDate(h.vs) + ' – ' + fmtDate(h.ve) + '</div></div>' +
       '<div class="kpi"><div class="k">Nilai kontrak</div><div class="v">' + fmtBig(h.tgtHdr, h.cur) + '</div></div>' +
@@ -1002,11 +1002,114 @@
     S.kk.active = i >= 0 ? i : 0;
     return true;
   }
+  // Kertas kerja per kontrak di bawah tabel kontraknya (Call Order). Model disimpan di memori sampai di-download (= disetujui).
+  function kkSig(g) { return g.items.map(function (x) { return [x.m, x.qty, x.price, x.l ? x.l.key : ''].join('|'); }).join(';'); }
+  var KK_KEEP = ['tgl', 'unit', 'lokasi', 'jenis', 'latar', 'note', 'e', 'lainnya'];
+  function kkModel(g) {
+    S.kkEd = S.kkEd || {};
+    var c = S.kkEd[g.po], sig = kkSig(g);
+    if (c && c.sig === sig) return c.g;
+    var m = kertasGroups({ roGroups: [g] })[0];
+    if (c) KK_KEEP.forEach(function (k) { if (c.g.f[k] != null) m.f[k] = c.g.f[k]; });
+    S.kkEd[g.po] = { sig: sig, g: m };
+    return m;
+  }
+  function kkCardHtml(g) {
+    var open = !!(S.kkShow && S.kkShow[g.po]), nq = g.items.filter(function (x) { return x.qty > 0; }).length, dis = nq ? '' : ' disabled title="Isi Call RO dulu"';
+    return '<div class="kk-card' + (open ? ' open' : '') + '" data-kkpo="' + esc(g.po) + '"><div class="kk-card-head"><span class="letter">' + esc(g.letter) + '</span>' +
+      '<div style="flex:1;min-width:200px"><b>📄 Kertas Kerja ' + esc(g.letter) + '</b> <span class="muted small">· ' + (g.po !== '-' ? 'OA ' + esc(g.po) + ' · ' : '') + nq + ' material</span>' +
+      '<div class="small muted">Download Word / PDF = kertas kerja <b>disetujui</b> → kontrak ini pindah ke <a href="#/riwayat">Riwayat Order</a> dan keluar dari Call Order.</div></div>' +
+      '<button class="btn sm" data-act="kk-show" data-po="' + esc(g.po) + '">' + (open ? 'Sembunyikan' : '✎ Lihat &amp; edit') + '</button>' +
+      '<button class="btn sm primary" data-act="kk-approve" data-fmt="word" data-po="' + esc(g.po) + '"' + dis + '>⬇ Word</button>' +
+      '<button class="btn sm primary" data-act="kk-approve" data-fmt="pdf" data-po="' + esc(g.po) + '"' + dis + '>⬇ PDF</button></div>' +
+      (open ? '<div class="kk-inline" data-kkedit="' + esc(g.po) + '"></div>' : '') + '</div>';
+  }
+  function kkMount() {
+    var co = null;
+    view.querySelectorAll('[data-kkedit]').forEach(function (el) {
+      co = co || buildCO();
+      var po = el.getAttribute('data-kkedit'), g = co.roGroups.filter(function (x) { return x.po === po; })[0];
+      if (!g) { el.remove(); return; }
+      try { window.KertasRO.editor(el, [kkModel(g)], { active: 0 }); } catch (e) { console.error(e); el.innerHTML = '<div class="card card-pad muted">Kertas kerja gagal ditampilkan: ' + esc(e.message) + '</div>'; }
+    });
+  }
+  async function kkApprove(po, fmt) {
+    var co = buildCO(), g = co.roGroups.filter(function (x) { return x.po === po; })[0];
+    if (!g) return;
+    var items = g.items.filter(function (x) { return x.qty > 0; });
+    if (!items.length) { toast('Isi Call RO untuk kontrak ' + g.letter + ' dulu', true); return; }
+    if (!confirm('Download ' + (fmt === 'pdf' ? 'PDF' : 'Word') + ' = Kertas Kerja ' + g.letter + ' DISETUJUI.\n\n' + items.length + ' material kontrak ' + (g.po !== '-' ? g.po : g.title) + ' akan dicatat di Riwayat Order dan dikeluarkan dari Call Order.\n\nLanjutkan?')) return;
+    var m = kkModel(g);
+    try {
+      var fname = kkFile([m]), kblob = null;
+      loading('Membuat kertas kerja…');
+      if (fmt === 'pdf') { fname = fname.replace(/\.docx$/, '.pdf'); kblob = await window.KertasRO.pdfFile([m], fname.replace(/\.pdf$/, '')); }
+      else kblob = await window.KertasRO.build([m], fname);
+      loading('Mencatat ke Riwayat Order…');
+      var rec = await recordOrder(Object.assign({}, co, { roGroups: [Object.assign({}, g, { items: items })], bauGroups: [] }), { kk: [JSON.parse(JSON.stringify(m))] });
+      items.forEach(function (x) {
+        var it = S.cart.items[x.m]; if (!it) return;
+        it.ro = Object.assign({}, it.ro, { on: false, qty: null, note: '' });
+        if (!it.bau.on && !isOut(it)) delete S.cart.items[x.m];
+      });
+      saveCart();
+      delete S.kkEd[po]; if (S.kkShow) delete S.kkShow[po];
+      toast('Kertas Kerja ' + g.letter + ' disetujui — tercatat di Riwayat Order (' + rec.id + ')');
+      renderCO();
+      tgOrder({ kind: 'RO', id: rec.id, by: S.user.name, title: g.letter + '. ' + g.title, kontrak: g.po !== '-' ? 'OA ' + g.po + (m.vendor ? ' – ' + m.vendor : '') : 'Tanpa kontrak (PO)',
+        items: items.map(function (x) { return { m: x.m, d: x.d, u: x.u, qty: x.qty, price: x.price }; }) }, kblob ? { blob: kblob, name: fname } : null);
+    } catch (e) { console.error(e); toast('Gagal: ' + e.message, true); }
+    finally { loading(false); }
+  }
+  // BAU: tetap Excel (Template MIM). Download Excel = disetujui → masuk Riwayat Order & keluar dari Call Order
+  function bauCardHtml(co) {
+    var n = co.bauGroups.reduce(function (a, g) { return a + g.items.length; }, 0), dis = n ? '' : ' disabled title="Isi qty BAU dari Field sumber dulu"';
+    return '<div class="kk-card"><div class="kk-card-head"><span class="badge bau">BAU</span>' +
+      '<div style="flex:1;min-width:200px"><b>📊 Excel BAU (Template MIM)</b> <span class="muted small">· ' + co.bauGroups.length + ' sumber field/plant · ' + n + ' baris</span>' +
+      '<div class="small muted">Download Excel = BAU <b>disetujui</b> → pindah ke <a href="#/riwayat">Riwayat Order</a> dan keluar dari Call Order.</div></div>' +
+      '<button class="btn sm success" data-act="bau-approve"' + dis + '>' + ICON.excel + ' Download Excel</button></div></div>';
+  }
+  async function bauApprove() {
+    var co = buildCO();
+    if (!co.bauGroups.length) { toast('Isi qty BAU dari Field sumber dulu', true); return; }
+    var mats = {}; co.bauGroups.forEach(function (g) { g.items.forEach(function (x) { mats[x.m] = 1; }); });
+    if (!confirm('Download Excel = BAU DISETUJUI.\n\n' + Object.keys(mats).length + ' material BAU akan dicatat di Riwayat Order dan dikeluarkan dari Call Order.\n\nLanjutkan?')) return;
+    var bco = Object.assign({}, co, { roGroups: [] });
+    try {
+      loading('Menyiapkan file Excel…');
+      var fn = await Exporter.exportCallOrder(bco);
+      loading('Mencatat ke Riwayat Order…');
+      var rec = await recordOrder(bco);
+      Object.keys(mats).forEach(function (m) {
+        var it = S.cart.items[m]; if (!it) return;
+        it.bau = { on: false, alloc: {}, note: '' };
+        if (!it.ro.on && !isOut(it)) delete S.cart.items[m];
+      });
+      saveCart();
+      toast('File dibuat: ' + fn + ' — BAU tercatat di Riwayat Order (' + rec.id + ')');
+      renderCO();
+      var bi = []; co.bauGroups.forEach(function (g) { g.items.forEach(function (x) { bi.push({ m: x.m, d: x.d, u: x.u, qty: x.qty, price: x.price != null ? Math.round(x.price) : null, src: g.label || g.title }); }); });
+      tgOrder({ kind: 'BAU', id: rec.id, by: S.user.name, title: co.title, kontrak: co.bauGroups.map(function (g) { return g.label || g.title; }).join(', '), items: bi }, Exporter.last || null);
+    } catch (e) { console.error(e); toast('Gagal: ' + e.message, true); }
+    finally { loading(false); }
+  }
+  // KK untuk order di Riwayat: snapshot saat disetujui; order lama (sebelum fitur ini) dibuat ulang dari data saat ini
+  function kkOfRec(rec) {
+    if (rec.kk && rec.kk.length) return { gs: rec.kk, rebuilt: false };
+    if (!S.idx) return { gs: [], rebuilt: true };
+    var gs = kertasGroups({ roGroups: rec.roGroups.map(function (g) {
+      return { po: g.po, letter: g.letter, title: g.title, items: g.items.map(function (x) { return Object.assign({}, x, { o: S.idx.mats.get(x.m) || { m: x.m, st: {}, use: {}, oa: [] } }); }) };
+    }) });
+    var d = new Date(rec.createdAt), tgl = String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + '/' + d.getFullYear();
+    gs.forEach(function (g) { g.f.tgl = tgl; });
+    return { gs: gs, rebuilt: true };
+  }
   function kkOpen(po) {
     if (!kkBuild(po)) { toast('Belum ada material RO di Call Order', true); return; }
     if (currentRoute().name === 'kertas-ro') renderKK(); else location.hash = '#/kertas-ro';
   }
   function renderKK() {
+    if (true) { location.replace('#/call-order'); return; }
     if (!hasData()) { view.innerHTML = emptyData(); return; }
     if ((!S.kk || !S.kk.groups.length) && !kkBuild(null)) { view.innerHTML = '<div class="card empty"><h3>Belum ada material RO</h3><p>Centang RO di material lalu buka lagi dari <a href="#/call-order">Call Order</a>.</p></div>'; return; }
     var K = S.kk, g = K.groups[K.active] || K.groups[0];
@@ -1022,16 +1125,15 @@
   function renderCO() {
     if (!hasData()) { view.innerHTML = emptyData(); return; }
     var co = buildCO(), meta = co.meta;
-    var activeItems = co.items.filter(active);
+    var activeItems = co.items.filter(function (it) { return it.ro.on || it.bau.on; });
     $('#pageActions').innerHTML = '<button class="btn danger" data-act="clear-co">' + ICON.trash + ' Kosongkan</button>' +
-      '<button class="btn" data-act="kertas"' + (co.roGroups.length ? '' : ' disabled') + ' title="Pratinjau & sesuaikan Kertas Kerja Pengajuan RO/PO, lalu unduh Word">📄 Kertas Kerja RO</button>' +
-      '<button class="btn success" data-act="export"' + (activeItems.some(function (it) { return it.ro.on || it.bau.on; }) ? '' : ' disabled') + '>' + ICON.excel + ' Export Excel (Template MIM)</button>';
+      '<a class="btn" href="#/riwayat">Riwayat Order</a>';
     var head = '<div class="card card-pad" style="display:grid;grid-template-columns:1fr auto auto;gap:12px;align-items:end">' +
       '<label><div class="small muted" style="margin-bottom:4px;font-weight:700">Judul (baris 1 template)</div><input class="input" style="width:100%;font-weight:700" id="coTitle" value="' + esc(co.title) + '"></label>' +
       '<label><div class="small muted" style="margin-bottom:4px;font-weight:700">Bulan</div><select class="select" id="coMonth">' + BULAN.map(function (b, i) { return '<option value="' + i + '"' + (meta.month === i ? ' selected' : '') + '>' + b + '</option>'; }).join('') + '</select></label>' +
       '<label><div class="small muted" style="margin-bottom:4px;font-weight:700">Tahun</div><input class="input" style="width:90px" type="number" id="coYear" value="' + meta.year + '"></label></div>';
-    if (!activeItems.length && !manualOut().length) {
-      view.innerHTML = head + '<div class="card empty" style="margin-top:16px"><div class="ico">' + ICON.list + '</div><h3>Call Order masih kosong</h3><p>Cari material lalu centang <b>RO</b> (tarik via kontrak), <b>BAU</b> (Bantuan Antar Unit dari Field lain) atau <b>OUT</b> (material keluar / Pass Keluar Barang). Anda juga bisa membuka satu kontrak dan mencentang banyak item sekaligus.</p>' +
+    if (!activeItems.length) {
+      view.innerHTML = head + '<div class="card empty" style="margin-top:16px"><div class="ico">' + ICON.list + '</div><h3>Call Order masih kosong</h3><p>Cari material lalu centang <b>RO</b> (tarik via kontrak) atau <b>BAU</b> (Bantuan Antar Unit dari Field lain). Material keluar (<b>OUT</b>) diajukan di menu <a href="#/pass">Pass Keluar</a>. Anda juga bisa membuka satu kontrak dan mencentang banyak item sekaligus.</p>' +
         '<div class="toolbar" style="justify-content:center"><a class="btn primary" href="#/cari">' + ICON.search + ' Cari Material</a><a class="btn" href="#/kontrak">Lihat Kontrak</a></div></div>';
       return;
     }
@@ -1039,16 +1141,15 @@
     var totals = {};
     co.roGroups.forEach(function (g) { g.items.forEach(function (x) { if (x.qty > 0 && x.price != null) totals[x.cur] = (totals[x.cur] || 0) + x.qty * x.price; }); });
     var bauItems = activeItems.filter(function (it) { return it.bau.on; });
-    var outItems = activeItems.filter(isOut);
     var kpis = '<div class="kpis" style="margin:14px 0">' +
       '<div class="kpi"><div class="k">Item RO</div><div class="v" style="color:var(--ro)">' + roCount + '</div><div class="s">' + co.roGroups.length + ' kontrak</div></div>' +
       '<div class="kpi"><div class="k">Nilai RO</div><div class="v" id="kpiTotal">' + (Object.keys(totals).map(function (c) { return fmtBig(totals[c], c); }).join(' + ') || 'Rp 0') + '</div><div class="s">qty × net price</div></div>' +
       '<div class="kpi"><div class="k">Item BAU</div><div class="v" style="color:var(--bau)">' + bauItems.length + '</div><div class="s" id="kpiBauSrc">' + co.bauGroups.length + ' sumber field/plant</div></div>' +
-      '<div class="kpi"><div class="k">Material Keluar</div><div class="v" style="color:var(--out)">' + outItems.length + '</div><div class="s">Pass Keluar Barang</div></div>' +
       '<div class="kpi"><div class="k">Data SAP ' + esc(homeName()) + '</div><div class="v" style="font-size:18px">' + fmtDate(co.homeDate) + '</div><div class="s">History = pemakaian ' + co.histYear + '</div></div></div>';
 
     // ---- Tabel RO ----
     var no = 0;
+    var roHead = '<thead><tr><th class="c">No</th><th>Material &amp; Note</th><th class="num th-field">Data SAP<small>' + ddmm(co.homeDate) + '</small></th><th class="num">Stok Aktual</th><th class="num th-field">History<small>' + co.histYear + '</small></th><th class="num">Call RO</th><th class="num">Net Price</th><th class="num">Total Harga</th><th>OA</th><th class="pick-col">Mode</th></tr></thead>';
     var roHtml = co.roGroups.map(function (g) {
       var rows = g.items.map(function (x) {
         no++;
@@ -1080,14 +1181,14 @@
           '<td class="num price" data-total>' + total + '</td>' +
           '<td><div class="oa-pick"><select class="select sm" data-f="oa">' + opts + '</select>' +
           (x.l ? '<span class="pg-tag' + (x.l.main ? '' : ' other') + '" title="Purchasing Group kontrak">' + esc(x.l.pg) + '</span>' : '') + '</div>' + oaDetail(x.l, x.o) + '</td>' +
-          '<td class="pick-col"><div class="picks mode">' + pick('ro', x.m, true, false) + pick('bau', x.m, x.it.bau.on, false) + pick('out', x.m, isOut(x.it), false) +
+          '<td class="pick-col"><div class="picks mode">' + pick('ro', x.m, true, false) + pick('bau', x.m, x.it.bau.on, false) +
           '<button class="icon-btn" data-act="remove" data-m="' + esc(x.m) + '" title="Hapus dari Call Order">' + ICON.trash + '</button></div></td></tr>';
       }).join('');
-      return '<tr class="group"><td class="c"><span class="letter">' + g.letter + '</span></td><td colspan="9">' +
-        (g.po === '-' ? '<span style="color:var(--bad)">' + esc(g.title) + '</span>' : '<div style="display:flex;gap:8px;align-items:center"><input class="group-title" style="flex:1" data-po="' + esc(g.po) + '" value="' + esc(g.title) + '"><button class="btn sm" data-act="kertas" data-po="' + esc(g.po) + '" title="Pratinjau kertas kerja kontrak ini">📄 Kertas Kerja</button></div>') + '</td></tr>' + rows;
+      var head = '<tr class="group"><td class="c"><span class="letter">' + g.letter + '</span></td><td colspan="9">' +
+        (g.po === '-' ? '<span style="color:var(--bad)">' + esc(g.title) + '</span>' : '<input class="group-title" style="width:100%" data-po="' + esc(g.po) + '" value="' + esc(g.title) + '">') + '</td></tr>';
+      return '<div class="ro-group"><div class="table-wrap"><table class="grid ro-table">' + roHead + '<tbody>' + head + rows + '</tbody></table></div>' + kkCardHtml(g) + '</div>';
     }).join('');
-    var roTable = co.roGroups.length ? '<div class="table-wrap"><table class="grid" id="roTable"><thead><tr><th class="c">No</th><th>Material &amp; Note</th><th class="num th-field">Data SAP<small>' + ddmm(co.homeDate) + '</small></th><th class="num">Stok Aktual</th><th class="num th-field">History<small>' + co.histYear + '</small></th><th class="num">Call RO</th><th class="num">Net Price</th><th class="num">Total Harga</th><th>OA</th><th class="pick-col">Mode</th></tr></thead><tbody>' + roHtml + '</tbody></table></div>'
-      : '<div class="card card-pad muted">Belum ada material RO.</div>';
+    var roTable = co.roGroups.length ? roHtml : '<div class="card card-pad muted">Belum ada material RO.</div>';
 
     // ---- Tabel BAU ----
     var bauHtml = bauItems.map(function (it, i) {
@@ -1112,16 +1213,16 @@
         '<td><div class="alloc">' + alloc + '</div></td>' +
         '<td class="num"><b data-bautotal>' + fmtQ(total) + '</b></td>' +
         '<td><input class="input sm note-input" data-f="baunote" value="' + esc(it.bau.note) + '" placeholder="Catatan BAU"></td>' +
-        '<td class="pick-col"><div class="picks mode">' + pick('ro', it.m, it.ro.on, !o.oa.length) + pick('bau', it.m, true, false) + pick('out', it.m, isOut(it), false) +
+        '<td class="pick-col"><div class="picks mode">' + pick('ro', it.m, it.ro.on, !o.oa.length) + pick('bau', it.m, true, false) +
         '<button class="icon-btn" data-act="remove" data-m="' + esc(it.m) + '" title="Hapus dari Call Order">' + ICON.trash + '</button></div></td></tr>';
     }).join('');
     var bauTable = bauItems.length ? '<div class="table-wrap"><table class="grid" id="bauTable"><thead><tr><th class="c">No</th><th>Material</th><th class="num th-field">Stok ' + esc(homeName()) + '<small>' + ddmm(co.homeDate) + '</small></th><th>Sumber BAU &amp; Qty diminta</th><th class="num">Total</th><th>Note</th><th class="pick-col">Mode</th></tr></thead><tbody>' + bauHtml + '</tbody></table></div>'
       : '<div class="card card-pad muted">Belum ada material BAU.</div>';
 
     view.innerHTML = head + kpis +
-      '<div class="co-section"><div class="co-section-head"><span class="badge ro">RO</span><h3>Release Order via Kontrak</h3><span class="muted small">— dikelompokkan per OA seperti template "Call Order to MIM"</span></div>' + roTable + '</div>' +
-      '<div class="co-section"><div class="co-section-head"><span class="badge bau">BAU</span><h3>Bantuan Antar Unit</h3><span class="muted small">— isi qty yang diminta dari tiap Field</span></div>' + bauTable + '</div>' +
-      '<div class="co-section"><div class="co-section-head"><span class="badge out">OUT</span><h3>Material Keluar</h3><span class="muted small">— Pass Keluar Barang, perlu approval Owner / Co-Owner</span></div>' + outSection(outItems) + '</div>';
+      '<div class="co-section"><div class="co-section-head"><span class="badge ro">RO</span><h3>Release Order via Kontrak</h3><span class="muted small">— dikelompokkan per kontrak (OA); kertas kerja tiap kontrak ada di bawah tabelnya</span></div>' + roTable + '</div>' +
+      '<div class="co-section"><div class="co-section-head"><span class="badge bau">BAU</span><h3>Bantuan Antar Unit</h3><span class="muted small">— isi qty yang diminta dari tiap Field</span></div>' + (bauItems.length ? '<div class="ro-group">' + bauTable + bauCardHtml(co) + '</div>' : bauTable) + '</div>';
+    kkMount();
   }
 
   // Material keluar (Pass Keluar Barang): kepala pass + daftar material
@@ -1134,7 +1235,7 @@
   function outSection(outItems) {
     if (isLihat()) return '<div class="card card-pad muted">Akun <b>Viewer</b> hanya bisa melihat — pengajuan Pass Keluar dilakukan akun Warehouse. Riwayatnya bisa dilihat di <a href="#/pass">Pass Keluar</a>.</div>';
     var manual = manualOut();
-    if (!outItems.length && !manual.length) return '<div class="card card-pad muted">Belum ada material keluar. Centang <b>OUT</b> di Cari Material, atau tambah material <b>Non Stock</b> di <a href="#/pass">Pass Keluar</a>.</div>';
+    if (!outItems.length && !manual.length) return '<div class="card card-pad muted">Belum ada material keluar. Centang <b>OUT</b> di Cari Material, atau tambah material <b>Non Stock</b> di bawah.</div>';
     var h = passHead();
     function inp(k, label, ph, req, type) {
       return '<label class="fleet-fld"><span>' + esc(label) + (req ? ' *' : '') + '</span><input class="input" data-pass="' + k + '"' + (type ? ' type="' + type + '"' : '') + ' value="' + esc(h[k] || '') + '" placeholder="' + esc(ph || '') + '"></label>';
@@ -1148,7 +1249,7 @@
         '<td class="num"><input class="input num sm" type="number" min="0" step="any" data-outqty value="' + (it.out.qty != null ? it.out.qty : '') + '" placeholder="0">' + (over ? '<div class="small" style="color:var(--bad)">melebihi stok</div>' : '') + '</td>' +
         '<td>' + esc(o.u || '') + '</td>' +
         '<td><input class="input sm note-input" data-outnote value="' + esc(it.out.note || '') + '" placeholder="Keterangan tambahan (opsional)"></td>' +
-        '<td class="pick-col"><div class="picks mode">' + pick('ro', it.m, it.ro.on, !o.oa.length) + pick('bau', it.m, it.bau.on, false) + pick('out', it.m, true, false) +
+        '<td class="pick-col"><div class="picks mode">' +
         '<button class="icon-btn" data-act="remove" data-m="' + esc(it.m) + '" title="Hapus dari Call Order">' + ICON.trash + '</button></div></td></tr>';
     }).join('') + manual.map(function (x, i) {
       return '<tr data-mid="' + esc(x.id) + '" class="manual-row"><td class="c muted">' + (outItems.length + i + 1) + '</td>' +
@@ -1165,8 +1266,13 @@
       inp('vehicle', 'Kendaraan (No. Polisi)', 'mis. BL 8257 UC', true) + inp('driver', 'Driver', 'Nama driver', true) + inp('requester', 'Pemohon', 'Nama pemohon', true) + inp('receiver', 'Penerima', 'Nama penerima', true) + '</div>' +
       '<div class="small muted" style="margin-top:8px"><b>Pengirim</b> otomatis = nama &amp; tanda tangan Owner / Co-Owner yang meng-approve.</div></div>' +
       '<div class="table-wrap" style="margin-top:12px"><table class="grid" id="outTable"><thead><tr><th class="c">No</th><th>Material</th><th class="num th-field">Stok ' + esc(homeName()) + '</th><th class="num">Jumlah</th><th>UOM</th><th>Keterangan</th><th class="pick-col">Mode</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
-      '<div class="toolbar" style="margin-top:12px;justify-content:flex-end"><a class="btn" href="#/pass" style="margin-right:auto">+ Material Non Stock</a><button class="btn" data-act="pass-preview">Preview PDF</button><button class="btn primary" data-act="pass-submit">Ajukan Pass Keluar (Approval)</button></div>';
+      '<div class="toolbar" style="margin-top:12px;justify-content:flex-end"><span style="margin-right:auto"></span><button class="btn" data-act="pass-preview">Preview PDF</button><button class="btn primary" data-act="pass-submit">Ajukan Pass Keluar (Approval)</button></div>';
   }
+  function outFormHtml() {
+    var items = Object.keys(S.cart.items).map(function (k) { return S.cart.items[k]; }).filter(function (it) { return isOut(it) && S.idx && S.idx.mats.has(it.m); });
+    return '<div class="co-section" id="outForm" style="margin-bottom:14px"><div class="co-section-head"><span class="badge out">OUT</span><h3>Ajukan Material Keluar</h3><span class="muted small">— Pass Keluar Barang, perlu approval Owner / Co-Owner. Centang <b>OUT</b> di Cari Material atau tambah material Non Stock di bawah.</span></div>' + outSection(items) + '</div>';
+  }
+  function rerenderOut() { if (currentRoute().name === 'pass') passMod().render(); else renderCO(); }
   function outPayload() {
     var h = passHead(), items = [];
     Object.keys(S.cart.items).map(function (k) { return S.cart.items[k]; }).filter(function (it) { return isOut(it) && S.idx.mats.has(it.m); })
@@ -1192,7 +1298,7 @@
       S.cart.manualOut = [];
       saveCart();
       toast('Pass keluar diajukan — menunggu approval Owner / Co-Owner');
-      location.hash = '#/pass';
+      if (currentRoute().name === 'pass') passMod().render(true); else location.hash = '#/pass';
     } catch (e) { toast('Gagal mengajukan: ' + e.message, true); }
     finally { loading(false); }
   }
@@ -1226,7 +1332,7 @@
   function recToCo(rec) {
     return { title: rec.title, meta: { month: rec.month, year: rec.year }, homeName: rec.homeName, homeDate: rec.homeDate, histYear: rec.histYear, roGroups: rec.roGroups, bauGroups: rec.bauGroups };
   }
-  async function recordOrder(co) {
+  async function recordOrder(co, extra) {
     var rec = {
       id: 'CO-' + Date.now().toString(36).toUpperCase(), createdAt: new Date().toISOString(), by: S.user.name,
       title: co.title, month: co.meta.month, year: co.meta.year, homeName: co.homeName, homeDate: co.homeDate, histYear: co.histYear,
@@ -1240,6 +1346,7 @@
         return { key: g.key, letter: g.letter, title: g.title, label: g.label, items: g.items.map(function (x) { return Object.assign({}, x); }) };
       })
     };
+    if (extra && extra.kk) rec.kk = extra.kk;
     if (isOwner()) await saveOrders([rec].concat(S.orders || []), 'riwayat order ' + rec.id);
     else { var lo = Store.load('localOrders', []) || []; lo.unshift(rec); Store.save('localOrders', lo); }
     return rec;
@@ -1263,6 +1370,7 @@
     var yr = new Date().getFullYear(), sumYear = 0, nMonth = 0, now = new Date();
     list.forEach(function (r) {
       var d = new Date(r.createdAt);
+      if (r.status === 'Dibatalkan') return; // order batal tidak dihitung di KPI
       if (d.getFullYear() === yr) sumYear += orderTotals(r).IDR || 0;
       if (d.getFullYear() === yr && d.getMonth() === now.getMonth()) nMonth++;
     });
@@ -1286,7 +1394,8 @@
             rows.push('<tr><td><span class="badge bau">BAU</span></td><td class="mono small">' + esc(x.m) + '</td><td>' + esc(x.d) + '</td><td class="num">' + fmtQ(x.qty) + ' ' + esc(x.u || '') + '</td><td class="num">' + fmtMoney(x.price) + '</td><td class="num">' + (x.price != null ? fmtMoney(x.qty * x.price) : '—') + '</td><td class="small">' + esc(g.label + ' ' + x.plants) + '</td></tr>');
           });
         });
-        detail = '<div class="table-wrap" style="margin-top:12px"><table class="grid"><thead><tr><th>Jenis</th><th>Material</th><th>Deskripsi</th><th class="num">Qty</th><th class="num">Harga</th><th class="num">Total</th><th>OA / Sumber</th></tr></thead><tbody>' + rows.join('') + '</tbody></table></div>';
+        detail = '<div class="table-wrap" style="margin-top:12px"><table class="grid"><thead><tr><th>Jenis</th><th>Material</th><th>Deskripsi</th><th class="num">Qty</th><th class="num">Harga</th><th class="num">Total</th><th>OA / Sumber</th></tr></thead><tbody>' + rows.join('') + '</tbody></table></div>' +
+          (r.roGroups.length ? '<h4 class="section-title" style="margin-top:16px">Kertas Kerja' + (r.kk ? '' : ' <span class="badge warn" title="Order dibuat sebelum fitur kertas kerja — dibuat ulang dari data saat ini">dibuat ulang</span>') + '</h4><div class="kk-hist" data-kkview="' + esc(r.id) + '"></div>' : '');
       }
       return '<div class="card card-pad order-card">' +
         '<div class="toolbar"><span class="mono" style="font-weight:700;color:var(--brand)">' + esc(r.id) + '</span>' + statusCtl +
@@ -1296,18 +1405,23 @@
         '<div class="meta muted small" style="display:flex;gap:16px;flex-wrap:wrap"><span>Periode <b>' + BULAN[r.month] + ' ' + r.year + '</b></span><span>Data SAP <b>' + fmtDate(r.homeDate) + '</b></span>' +
         '<span><b>' + c.ro + '</b> item RO</span><span><b>' + c.bau + '</b> item BAU</span><span>Nilai RO <b>' + (Object.keys(t).map(function (k) { return fmtMoney(t[k], k); }).join(' + ') || 'Rp 0') + '</b></span></div>' +
         '<div class="toolbar" style="margin-top:10px"><button class="btn sm" data-act="ord-toggle" data-id="' + esc(r.id) + '">' + (open ? 'Tutup detail' : 'Lihat detail') + '</button>' +
-        '<button class="btn sm success" data-act="ord-excel" data-id="' + esc(r.id) + '">' + ICON.excel + ' Download Excel</button>' +
+        (r.roGroups.length ? '<button class="btn sm primary" data-act="ord-kk" data-fmt="word" data-id="' + esc(r.id) + '">⬇ Word KK</button><button class="btn sm primary" data-act="ord-kk" data-fmt="pdf" data-id="' + esc(r.id) + '">⬇ PDF KK</button>' : '') +
+        (r.bauGroups.length ? '<button class="btn sm success" data-act="ord-excel" data-id="' + esc(r.id) + '">' + ICON.excel + ' Excel BAU</button>' : '') +
         '<button class="btn sm" data-act="ord-copy" data-id="' + esc(r.id) + '">Salin ke Call Order</button>' +
         ((isOwner() && !r.local) || r.local ? '<button class="btn sm danger" data-act="ord-del" data-id="' + esc(r.id) + '">' + ICON.trash + '</button>' : '') + '</div>' +
         detail + '</div>';
     }).join('');
     view.innerHTML = pendingBanner() +
-      '<div class="kpis" style="margin-bottom:14px"><div class="kpi"><div class="k">Total order</div><div class="v">' + list.length + '</div></div>' +
+      '<div class="kpis" style="margin-bottom:14px"><div class="kpi"><div class="k">Total order</div><div class="v">' + list.filter(function (r) { return r.status !== 'Dibatalkan'; }).length + '</div><div class="s">tidak termasuk Dibatalkan</div></div>' +
       '<div class="kpi"><div class="k">Order bulan ini</div><div class="v">' + nMonth + '</div></div>' +
       '<div class="kpi"><div class="k">Nilai RO ' + yr + '</div><div class="v">' + fmtBig(sumYear) + '</div></div></div>' +
       '<div class="card card-pad toolbar" style="margin-bottom:14px"><input class="input" id="ordQ" style="flex:1;min-width:220px" placeholder="Cari nomor order, KIMAP, material, OA…" value="' + esc(S.ordQ || '') + '">' +
       '<select class="select" id="ordStatus"><option value="">Semua status</option>' + ORDER_STATUS.map(function (s) { return '<option' + (s === stF ? ' selected' : '') + '>' + s + '</option>'; }).join('') + '</select></div>' +
-      (cards || '<div class="card empty"><div class="ico">' + ICON.list + '</div><h3>Belum ada riwayat</h3><p>Setiap kali Anda klik <b>Export Excel</b> di halaman Call Order, order otomatis tercatat di sini lengkap dengan tanggalnya.</p><a class="btn primary" href="#/call-order">Buka Call Order</a></div>');
+      (cards || '<div class="card empty"><div class="ico">' + ICON.list + '</div><h3>Belum ada riwayat</h3><p>Setiap kali Anda download <b>Word / PDF Kertas Kerja</b> sebuah kontrak atau <b>Excel BAU</b> di halaman Call Order (= disetujui), order otomatis tercatat di sini lengkap dengan tanggal &amp; dokumennya.</p><a class="btn primary" href="#/call-order">Buka Call Order</a></div>');
+    view.querySelectorAll('[data-kkview]').forEach(function (el) {
+      var rr = list.filter(function (x) { return x.id === el.getAttribute('data-kkview'); })[0];
+      try { window.KertasRO.viewer(el, kkOfRec(rr).gs); } catch (e) { el.innerHTML = '<div class="muted small">Kertas kerja gagal ditampilkan: ' + esc(e.message) + '</div>'; }
+    });
   }
   function materialHistory(m) {
     var out = [];
@@ -1504,26 +1618,41 @@
   }
 
   // ================= Halaman: Data =================
-  var TYPE_LABEL = { stock: 'Stok — MB52 / ZMB52', oa: 'Kontrak — ME3M', mb51: 'Pemakaian — MB51', mb25: 'Reservasi — MB25', rkm: 'RKM — Rencana Kebutuhan Material', z7: 'Monitoring Kontrak — Zona 7', zen: 'Monitoring Kontrak — ZEN Tools' };
-  var TYPE_SHORT = { stock: 'stok', oa: 'kontrak ME3M', mb51: 'pemakaian MB51', mb25: 'reservasi MB25', rkm: 'RKM', z7: 'kontrak Zona 7', zen: 'kontrak ZEN Tools' };
+  var TYPE_LABEL = { stock: 'Stok — MB52 / ZMB52', oa: 'Kontrak — ME2M', mb51: 'Pemakaian — MB51', mb25: 'Reservasi — MB25', rkm: 'RKM — Rencana Kebutuhan Material', z7: 'Monitoring Kontrak — Zona 7', zen: 'Monitoring Kontrak — ZEN Tools' };
+  var TYPE_SHORT = { stock: 'stok', oa: 'kontrak ME2M', mb51: 'pemakaian MB51', mb25: 'reservasi MB25', rkm: 'RKM', z7: 'kontrak Zona 7', zen: 'kontrak ZEN Tools' };
   // Owner Utama & Co-Owner boleh mengubah data; hanya Owner Utama yang mengatur token & pengguna
   function isOwner() { return !!(S.user && Vault.isEditor(S.user.role)); }
   function isMainOwner() { return !!(S.user && S.user.role === 'owner'); }
-  var ROLE_LABEL = { owner: 'Owner Utama', coowner: 'Co-Owner', viewer: 'Warehouse', receiving: 'Receiving', angkutan: 'Angkutan', admin_angkutan: 'Angkutan', lihat: 'Viewer' };
+  var ROLE_LABEL = { owner: 'Owner Utama', coowner: 'Co-Owner', viewer: 'Warehouse', receiving: 'Receiving', angkutan: 'Angkutan', admin_angkutan: 'Angkutan', lihat: 'Viewer', custom: 'Custom' };
+  // Peran Custom: Owner Utama mencentang akses yang diberikan (dasar = Viewer, lihat semua menu)
+  var PERMS = [['co', 'Call Order, Riwayat Order &amp; ajukan Pass Keluar'], ['rcv', 'Receiving (register, BASTB/LHPB — edit &amp; hapus)'],
+    ['up_stock', 'Upload ZMB52 / MB52 (stok)'], ['up_oa', 'Upload ME2M (kontrak) + List Kontrak Zona 7 / ZEN Tools'], ['up_mb51', 'Upload ZMB51 / MB51 (pemakaian)'],
+    ['up_lain', 'Upload lainnya (MB25, RKM, MC.9, Produksi BOE, KK WPNB)']];
+  var UP_PERM = { stock: 'up_stock', oa: 'up_oa', z7: 'up_oa', zen: 'up_oa', mb51: 'up_mb51', mb25: 'up_lain', rkm: 'up_lain', tor: 'up_lain', wpnb: 'up_lain' };
+  function hasP(k) { return !!(S.user && S.user.role === 'custom' && (S.user.perms || []).indexOf(k) >= 0); }
+  function canUp(type) { return isOwner() || hasP(UP_PERM[type] || 'up_lain'); }
+  function canUploadAny() { return isOwner() || ['up_stock', 'up_oa', 'up_mb51', 'up_lain'].some(hasP); }
+  function permsHtml(attr, cur, dis) {
+    return '<div class="perm-grid"><label class="perm-on"><input type="checkbox" checked disabled> Lihat semua menu (Viewer)</label>' + PERMS.map(function (p) {
+      return '<label><input type="checkbox" ' + attr + '="' + p[0] + '"' + ((cur || []).indexOf(p[0]) >= 0 ? ' checked' : '') + (dis ? ' disabled' : '') + '> ' + p[1] + '</label>';
+    }).join('') + '</div>';
+  }
+  function readPerms(root, attr) { return Array.prototype.map.call(root.querySelectorAll('[' + attr + ']:checked'), function (c) { return c.getAttribute(attr); }); }
+  function roleText(u) { return u.role === 'custom' ? 'Custom: ' + (['Viewer'].concat(PERMS.filter(function (p) { return (u.perms || []).indexOf(p[0]) >= 0; }).map(function (p) { return { co: 'Call Order', rcv: 'Receiving', up_stock: 'ZMB52', up_oa: 'ME2M', up_mb51: 'ZMB51', up_lain: 'upload lain' }[p[0]]; }))).join(' · ') : roleLabel(u.role); }
   function roleLabel(r) { return ROLE_LABEL[r] || 'Warehouse'; }
-  function roleBadge(r) { return '<span class="badge ' + ({ owner: 'ok', coowner: 'ro', receiving: 'warn', admin_angkutan: 'bau', angkutan: 'bau', lihat: 'syn' }[r] || '') + '">' + roleLabel(r) + '</span>'; }
+  function roleBadge(r, u) { return '<span class="badge ' + ({ owner: 'ok', coowner: 'ro', receiving: 'warn', admin_angkutan: 'bau', angkutan: 'bau', lihat: 'syn', custom: 'syn' }[r] || '') + '">' + (u ? roleText(u) : roleLabel(r)) + '</span>'; }
   // Akses menu: Warehouse = material & order; Angkutan = angkutan berat; Owner/Co-Owner = semua
   function role() { return S.user ? S.user.role : ''; }
-  function canWarehouse() { return ['owner', 'coowner', 'viewer', 'receiving', 'lihat'].indexOf(role()) >= 0 || !ROLE_LABEL[role()]; }
+  function canWarehouse() { return ['owner', 'coowner', 'viewer', 'receiving', 'lihat', 'custom'].indexOf(role()) >= 0 || !ROLE_LABEL[role()]; }
   // Receiving: boleh edit & hapus data Register / Penerimaan Barang (Warehouse hanya mengisi & mengajukan)
-  function canReceiving() { return isOwner() || role() === 'receiving'; }
+  function canReceiving() { return isOwner() || role() === 'receiving' || hasP('rcv'); }
   function canFleet() { return ['owner', 'coowner', 'angkutan', 'admin_angkutan'].indexOf(role()) >= 0; }
   function canAdminFleet() { return canFleet(); } // satu peran Angkutan: isi, edit & master armada
   var FLEET_ROUTES = { 'angber-jadwal': 1, 'angber-kontrak': 1 }; // Reservasi & Riwayat Armada sudah dihapus dari menu
   // Akun Warehouse juga boleh membuat Reservasi Armada (tanpa Riwayat/edit)
   // Viewer: hanya melihat — semua menu & riwayat terbuka, tapi tidak bisa membuat Pass Keluar, Penerimaan,
   // Pengembalian, Reservasi Armada, upload SAP, dan tidak bisa membuka Pengaturan (akun tanpa kunci simpan)
-  function isLihat() { return role() === 'lihat'; }
+  function isLihat() { return role() === 'lihat' || (role() === 'custom' && !hasP('co') && !hasP('rcv')); }
   var LIHAT_BLOCK = { pengaturan: 1, terima: 1, 'terima-gr': 1, kembali: 1, angber: 1, 'call-order': 1 };
   function routeAllowed(name) {
     if (isLihat()) return !LIHAT_BLOCK[name];
@@ -1673,6 +1802,13 @@
       rop: function () { try { return S.idx && canWarehouse() ? ropMod().build() : null; } catch (e) { return null; } } });
     return Tg;
   }
+  // broadcast Telegram saat Call Order disetujui (tidak menghalangi proses bila gagal)
+  function tgOrder(o, file) {
+    tgMod().notifyOrder(o, file).then(function (r) {
+      if (!r) return;
+      if (r.err.length) toast('Telegram: sebagian gagal — ' + r.err.join('; '), true); else toast('Telegram: pesan' + (r.doc != null ? ' + dokumen' : '') + ' terkirim ke ' + r.ok + ' penerima');
+    }).catch(function (e) { console.warn('telegram order', e); toast('Telegram gagal: ' + e.message, true); });
+  }
   function tgCheck(force) { setTimeout(function () { try { tgMod().check({ force: !!force }); } catch (e) {} }, force ? 2500 : 6000); }
   var Posto = null;
   function postoMod() {
@@ -1733,7 +1869,7 @@
     if (!Pass) Pass = window.PassModule({
       S: S, esc: esc, toast: toast, loading: loading, Vault: Vault, gh: gh, ghToken: ghToken, branch: GH_BRANCH,
       route: function () { return currentRoute().name; }, isOwner: isOwner, isMainOwner: isMainOwner, readOnly: isLihat, closeDrawer: closeDrawer, refreshNav: refreshPassNav,
-      addManualOut: addManualOut, manualCount: function () { return manualOut().length; }, ensureToken: ensureToken, audit: logDelete
+      addManualOut: addManualOut, manualCount: function () { return manualOut().length; }, outForm: outFormHtml, ensureToken: ensureToken, audit: logDelete
     });
     return Pass;
   }
@@ -1783,7 +1919,7 @@
   // (login sebelum Owner mengaktifkan akses), minta password akun sekali — tanpa perlu Owner.
   async function ensureToken() {
     if (ghToken()) return true;
-    if (isLihat()) return false; // Viewer: hanya melihat
+    if (isLihat() && !canUploadAny()) return false; // Viewer: hanya melihat
     var t = Date.now();
     await loadScript('data/users.js?t=' + t).catch(function () {});
     await loadScript('data/admin.js?t=' + t).catch(function () {});
@@ -1791,7 +1927,7 @@
     await unlockShared();
     if (ghToken()) return true;
     var me = (S.users || []).filter(function (x) { return x.id === S.user.id; })[0];
-    if (!me || !me.ak || !Vault.hasAdminKey(me.role)) return false; // akses belum diatur Owner Utama
+    if (!me || !me.ak || !Vault.hasAdminKey(me.role, me.perms)) return false; // akses belum diatur Owner Utama
     var pw = await askPassword();
     if (!pw) return false;
     try {
@@ -1808,7 +1944,7 @@
   // Co-Owner pakai token bersama (bila sesi lama belum membawa kunci, diminta password sekali)
   async function canPublish() {
     if (ghToken()) return true;
-    if (!S.user || isMainOwner() || !isOwner()) return false;
+    if (!S.user || isMainOwner() || !canUploadAny()) return false;
     return ensureToken();
   }
   function askPassword() {
@@ -1852,7 +1988,7 @@
     return Object.keys(S.pending.files).length + S.pending.deletes.length;
   }
   function pendingBanner() {
-    if (!isOwner() || !S.pending) return '';
+    if (!canUploadAny() || !S.pending) return '';
     var hasTok = !!ghToken();
     if (S.pending.stale) return '<div class="card card-pad pending-banner"><div><b>Perubahan di browser ini sudah kedaluwarsa</b> (' + esc((S.pending.msgs || []).join(', ')) + ').<div class="small muted">Sudah ada data yang lebih baru dipublikasikan oleh pengguna lain. Buang perubahan ini lalu upload ulang bila masih perlu.</div></div>' +
       '<button class="btn danger" data-act="drop-pending">Buang perubahan</button></div>';
@@ -1889,11 +2025,12 @@
       '<span class="spacer"></span><span class="badge">' + list.length + '/' + Vault.KEEP_VERSIONS + ' versi</span></h4>' + rows + '</div>';
   }
   function renderData() {
-    var owner = isOwner();
-    view.innerHTML = pendingBanner() + statusCard() + (owner ? remindersCard() : '') +
-      (owner
-        ? '<div class="dropzone" id="dropzone">' + ICON.upload + '<h3>Upload / update database</h3><div class="muted">Tarik &amp; lepas file Excel di sini atau klik untuk memilih — boleh beberapa file sekaligus (ZMB52/MB52, ME3M, MB51, MB25, MC.9, Produksi BOE, RKM, List Kontrak Zona 7, ZEN Tools, KK Logistik / WPNB). Jenis file dikenali otomatis, tanggal dibaca dari nama file (contoh hari ini <span class="mono">' + ('0' + (new Date().getMonth() + 1)).slice(-2) + '.' + ('0' + new Date().getDate()).slice(-2) + '_ZMB52.xlsx</span>).</div></div>'
+    var owner = isOwner(), upl = canUploadAny();
+    view.innerHTML = pendingBanner() + statusCard() + (upl ? remindersCard() : '') +
+      (upl
+        ? '<div class="dropzone" id="dropzone">' + ICON.upload + '<h3>Upload / update database</h3><div class="muted">Tarik &amp; lepas file Excel di sini atau klik untuk memilih — boleh beberapa file sekaligus (ZMB52/MB52, ME2M, MB51, MB25, MC.9, Produksi BOE, RKM, List Kontrak Zona 7, ZEN Tools, KK Logistik / WPNB). Jenis file dikenali otomatis, tanggal dibaca dari nama file (contoh hari ini <span class="mono">' + ('0' + (new Date().getMonth() + 1)).slice(-2) + '.' + ('0' + new Date().getDate()).slice(-2) + '_ZMB52.xlsx</span>).</div></div>'
         : '<div class="card card-pad muted">Hanya <b>Owner</b> yang dapat meng-upload data SAP. Di bawah ini versi data yang sedang dipakai website.</div>') +
+      (upl && !owner ? '<div class="small muted" style="margin-top:6px">Akses upload akun Anda: <b>' + PERMS.filter(function (p) { return /^up_/.test(p[0]) && hasP(p[0]); }).map(function (p) { return p[1]; }).join(' · ') + '</b>. File jenis lain akan ditolak.</div>' : '') +
       (S.lastLog ? '<div class="log" style="margin-top:14px">' + esc(S.lastLog) + '</div>' : '') +
       '<div class="ds-grid" style="margin-top:18px">' + Vault.TYPES.map(versionsCard).join('') + '</div>' +
       dataGuide(owner) + (owner ? '<div class="card card-pad" style="margin-top:18px" id="storageCard"><h4 class="section-title">Penyimpanan GitHub</h4><div class="small muted">Menghitung…</div></div>' : '');
@@ -1963,7 +2100,7 @@
     }
   }
 
-  // Pengingat tarik data: ZMB52 tiap hari; ZMB51 & ME3M tiap ganti bulan (mulai tanggal 1)
+  // Pengingat tarik data: ZMB52 tiap hari; ZMB51 & ME2M tiap ganti bulan (mulai tanggal 1)
   var BULAN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
   function isoLocal(dt) { return dt.getFullYear() + '-' + ('0' + (dt.getMonth() + 1)).slice(-2) + '-' + ('0' + dt.getDate()).slice(-2); }
   function dataReminders() {
@@ -1983,7 +2120,7 @@
         msg: st && st.date >= today ? 'Stok hari ini sudah ditarik' : 'Stok hari ini belum ditarik' + (st ? ' (terakhir ' + fmtDate(st.date) + ')' : '') },
       { type: 'mb51', tc: 'ZMB51', ok: !!(mbMax && mbMax >= prevEnd),
         msg: mbMax && mbMax >= prevEnd ? 'Pemakaian s/d ' + fmtDate(mbMax) + ' sudah lengkap' : 'Pemakaian bulan ' + prevName + ' belum ditarik' + (mbMax ? ' (data s/d ' + fmtDate(mbMax) + ')' : '') },
-      { type: 'oa', tc: 'ME3M', ok: !!(oa && oa.date >= monthStart),
+      { type: 'oa', tc: 'ME2M', ok: !!(oa && oa.date >= monthStart),
         msg: oa && oa.date >= monthStart ? 'Kontrak bulan ' + BULAN[now.getMonth()] + ' sudah ditarik' : 'Kontrak bulan ' + BULAN[now.getMonth()] + ' belum ditarik' + (oa ? ' (terakhir ' + fmtDate(oa.date) + ')' : '') },
       { type: 'rkm', tc: 'RKM', ok: rkmHas,
         msg: rkmHas ? 'RKM ' + rkmYear + ' sudah diupload (' + fmtDate(rkm.date) + ')' : 'RKM ' + rkmYear + ' belum diupload' + (rkm ? ' (data terakhir: tahun ' + ((rkm.info && rkm.info.years) || []).join(', ') + ')' : '') },
@@ -2063,7 +2200,7 @@
     }
     var guide = !owner ? '' :
       '<div class="card card-pad" style="margin-top:18px"><h4 class="section-title">Panduan tarik data &amp; upload database</h4>' +
-      '<p class="small muted" style="margin-top:0">Tarik file SAP (ZMB52, ZMB51, ME3M, MB25, MC.9) + produksi BOE + RKM &amp; WPNB tahunan + file kontrak dari Zona 7 &amp; ZEN Tools di bawah, lalu tarik &amp; lepas ke kotak upload di atas (boleh sekaligus). Nama file, tanggal contoh, dan pengingat di bawah <b>otomatis mengikuti tanggal hari ini</b>.</p>' +
+      '<p class="small muted" style="margin-top:0">Tarik file SAP (ZMB52, ZMB51, ME2M, MB25, MC.9) + produksi BOE + RKM &amp; WPNB tahunan + file kontrak dari Zona 7 &amp; ZEN Tools di bawah, lalu tarik &amp; lepas ke kotak upload di atas (boleh sekaligus). Nama file, tanggal contoh, dan pengingat di bawah <b>otomatis mengikuti tanggal hari ini</b>.</p>' +
       '<div class="guide-grid">' +
       card({ rem: R.stock, tc: 'ZMB52', title: 'Stok semua Field', freq: 'Setiap hari', freqCls: 'ok', file: tag + '_ZMB52',
         img: 'assets/tutorial/sap-zmb52.png',
@@ -2074,9 +2211,9 @@
           'Storage Location (Multiple Selection): <b class="mono">ST01</b> dan <b class="mono">SC01</b>.',
           'Posting Date: bulan lalu penuh — contoh <b class="mono">' + lastStart + '</b> s/d <b class="mono">' + lastEnd + '</b>.',
           'Display Options: pilih <b>Detail list</b>, Layout <b>dikosongkan</b>.', 'Data Source: <b>Database</b>.', 'Execute → export ke Excel.'] }) +
-      card({ rem: R.oa, tc: 'ME3M', title: 'Kontrak OA / RO', freq: 'Setiap ganti bulan', freqCls: 'ro', file: tag + '_ME3M',
+      card({ rem: R.oa, tc: 'ME2M', title: 'Kontrak OA / RO', freq: 'Setiap ganti bulan', freqCls: 'ro', file: tag + '_ME2M',
         img: 'assets/tutorial/sap-me3m.jpg',
-        steps: ['Masukkan T-Code <b class="mono">ME3M</b>.', 'Plant: klik tanda panah (Multiple Selection) lalu pilih <b class="mono">W201</b>, <b class="mono">W204</b>, <b class="mono">W202</b>.', 'Scope of List: <b class="mono">ALV</b>.', 'Purchasing Organization: <b class="mono">2021</b>.', 'Delivery Date: mulai <b class="mono">01.01.2021</b> hingga akhir tahun berjalan — contoh <b class="mono">01.01.2021</b> s/d <b class="mono">31.12.' + (new Date().getFullYear() + 1) + '</b>.', 'Execute → export ke Excel.'] }) +
+        steps: ['Masukkan T-Code <b class="mono">ME2M</b>.', 'Plant: klik tanda panah (Multiple Selection) lalu pilih <b class="mono">W201</b>, <b class="mono">W204</b>, <b class="mono">W202</b>.', 'Scope of List: <b class="mono">ALV</b>.', 'Purchasing Organization: <b class="mono">2021</b>.', 'Delivery Date: mulai <b class="mono">01.01.2021</b> hingga akhir tahun berjalan — contoh <b class="mono">01.01.2021</b> s/d <b class="mono">31.12.' + (new Date().getFullYear() + 1) + '</b>.', 'Execute → export ke Excel.'] }) +
       card({ rem: R.mc9, tc: 'MC.9', title: 'Nilai persediaan ' + esc(home) + ' (TOR &amp; MP/P)', freq: 'Setiap ganti bulan', freqCls: 'ro', file: 'MC9_' + pad(new Date(y, m - 1, 1).getMonth() + 1) + '.' + new Date(y, m - 1, 1).getFullYear(),
         img: 'assets/tutorial/sap-mc9.png',
         steps: ['Masukkan T-Code <b class="mono">MC.9</b> (Material Analysis: Stock: Selection).', 'Plant: <b class="mono">W202</b>. Storage Location, Material, MRP Controller &amp; Material Groupings dikosongkan.',
@@ -2109,11 +2246,11 @@
           'Pastikan file berisi sheet rekap kontrak (kolom <b>NO OA</b>, <b>NILAI KONTRAK</b>, <b>REALISASI</b>, <b>SISA NILAI KONTRAK</b>, <b>JANGKA WAKTU</b>, <b>AMANDEMEN</b>) dan sheet per nomor OA (Kimap, Short Text, UOM, Nett Price).',
           'Jangan ubah susunan kolom; file dikenali otomatis dari judul kolomnya.',
           'Upload di kotak upload di atas — boleh bersama file SAP lain.'],
-        extra: '<div class="small muted" style="margin-top:8px">Dipakai untuk melengkapi kontrak ME3M: masa berlaku (termasuk amandemen), nilai &amp; sisa nilai kontrak, judul pekerjaan, serta item kontrak yang tidak ada di ME3M. Tanggal data diambil dari tanggal update di dalam file bila nama file tidak berisi tanggal. Cukup upload ulang bila ada kontrak baru.</div>' }) +
+        extra: '<div class="small muted" style="margin-top:8px">Dipakai untuk melengkapi kontrak ME2M: masa berlaku (termasuk amandemen), nilai &amp; sisa nilai kontrak, judul pekerjaan, serta item kontrak yang tidak ada di ME2M. Tanggal data diambil dari tanggal update di dalam file bila nama file tidak berisi tanggal. Cukup upload ulang bila ada kontrak baru.</div>' }) +
       card({ rem: R.zen, tc: 'ZEN TOOLS', title: 'Data Monitoring Kontrak ZEN Tools', freq: 'Setiap ganti bulan', freqCls: 'ro', file: tag + '_ZENTOOLS',
         steps: ['Buka ZEN Tools: <a href="https://10.204.1.84:2731" target="_blank" rel="noopener" class="mono">https://10.204.1.84:2731</a> (jaringan kantor), login dengan akun ZEN Tools Anda.',
           'Pilih menu <b>Contract</b>.', 'Pilih <b>Data Monitoring Kontrak</b>.', '<b>Ekspor ke Excel</b>.', 'Upload di kotak upload di atas.'],
-        extra: '<div class="small muted" style="margin-top:8px">Melengkapi kontrak ME3M: judul pekerjaan, nilai setelah amandemen, realisasi &amp; sisa nilai, tanggal selesai setelah amandemen, status kontrak. Masa berlaku diambil yang paling akhir dari ZEN Tools / List Kontrak Zona 7; nilai &amp; sisa nilai mengikuti data yang paling baru.</div>' }) +
+        extra: '<div class="small muted" style="margin-top:8px">Melengkapi kontrak ME2M: judul pekerjaan, nilai setelah amandemen, realisasi &amp; sisa nilai, tanggal selesai setelah amandemen, status kontrak. Masa berlaku diambil yang paling akhir dari ZEN Tools / List Kontrak Zona 7; nilai &amp; sisa nilai mengikuti data yang paling baru.</div>' }) +
       card({ rem: R.wpnb, tc: 'WPNB', title: 'Rencana Kerja &amp; Anggaran (WP&amp;B) Logistik', freq: 'Setahun sekali', freqCls: 'ro', file: 'KK_LOGISTIK_TBN_' + wpnbTargetYear(),
         steps: ['Siapkan file <b>KK Logistik ' + esc(home) + '</b> tahun anggaran baru setelah WP&amp;B disusun / disetujui (contoh: <b>KK_LOGISTIK_TBN_' + wpnbTargetYear() + '.xlsx</b>).',
           'Pastikan ada sheet <b>1. Biaya Oprasional WH</b>, <b>2. Biaya Pengembangan WH</b>, <b>3. Biaya Transportasi BAU-MTA</b>, <b>4. Kontrak Sewa Angber Logistik</b>, masing-masing dengan kolom <b>Usulan</b> dan tabel <b>USULAN &lt;tahun&gt;</b> (No, Peralatan, Qty, Satuan, Harga, Total Biaya, Keterangan).',
@@ -2173,14 +2310,15 @@
     var known = S.idx ? S.idx.plantsAll.join(', ') : '-';
     var userRows = S.users.map(function (u) {
       var me = u.id === S.user.id;
-      var warn = Vault.hasAdminKey(u.role) && u.role !== 'owner' && !u.ak ? ' <span class="badge warn" title="Atur ulang dengan password agar bisa publikasi">belum bisa publikasi</span>' : '';
+      var warn = Vault.hasAdminKey(u.role, u.perms) && u.role !== 'owner' && !u.ak ? ' <span class="badge warn" title="Atur ulang dengan password agar bisa publikasi">belum bisa publikasi</span>' : '';
       var ctl = me || u.role === 'owner' ? '' :
-        '<select class="select sm" data-role>' + ['viewer', 'receiving', 'coowner', 'angkutan', 'lihat'].map(function (r) { return '<option value="' + r + '"' + (u.role === r ? ' selected' : '') + '>' + roleLabel(r) + '</option>'; }).join('') + '</select>' +
+        '<select class="select sm" data-role>' + ['viewer', 'receiving', 'coowner', 'angkutan', 'lihat', 'custom'].map(function (r) { return '<option value="' + r + '"' + (u.role === r ? ' selected' : '') + '>' + roleLabel(r) + '</option>'; }).join('') + '</select>' +
         '<input class="input sm" data-rpw type="password" placeholder="Password orang tsb (wajib)" autocomplete="new-password" style="width:200px">' +
         '<button class="btn sm" data-act="set-role" data-id="' + esc(u.id) + '">Simpan</button>' +
         '<button class="btn sm danger" data-act="del-user" data-id="' + esc(u.id) + '">' + ICON.trash + '</button>';
-      return '<tr><td><b>' + esc(u.name) + '</b>' + (me ? ' <span class="badge ro">Anda</span>' : '') + '</td><td>' + roleBadge(u.role) + warn + '</td>' +
-        '<td class="right"><div class="toolbar" style="justify-content:flex-end">' + ctl + '</div></td></tr>';
+      return '<tr><td><b>' + esc(u.name) + '</b>' + (me ? ' <span class="badge ro">Anda</span>' : '') + '</td><td>' + roleBadge(u.role, u) + warn + '</td>' +
+        '<td class="right"><div class="toolbar" style="justify-content:flex-end">' + ctl + '</div>' +
+        (ctl ? '<div class="perm-box"' + (u.role === 'custom' ? '' : ' hidden') + '><div class="small muted" style="margin:6px 0 2px;text-align:left">Akses peran Custom:</div>' + permsHtml('data-perm', u.perms) + '</div>' : '') + '</td></tr>';
     }).join('');
     var tok = Store.load('ghToken'), adm = localVal('admin') || window.MW_ADMIN, shared = !!(adm && adm.tok && S.adminKey);
     var main = isMainOwner();
@@ -2195,13 +2333,14 @@
       '<div><div style="font-weight:700;margin-bottom:6px">Tambah pengguna</div><div class="toolbar">' +
       '<input class="input sm" id="nuName" placeholder="Username" autocomplete="off">' +
       '<input class="input sm" id="nuPw" type="password" placeholder="Password" autocomplete="new-password">' +
-      '<select class="select sm" id="nuRole"><option value="viewer">Warehouse (material &amp; Call Order)</option><option value="receiving">Receiving (register, BASTB/LHPB — edit &amp; hapus)</option><option value="coowner">Co-Owner (semua menu, upload &amp; ubah data)</option><option value="angkutan">Angkutan (jadwal angkutan berat &amp; monitoring kontrak angber)</option><option value="lihat">Viewer (hanya melihat semua menu &amp; riwayat, tanpa Pengaturan)</option></select>' +
-      '<button class="btn sm primary" data-act="add-user">Tambah</button></div></div>' +
+      '<select class="select sm" id="nuRole"><option value="viewer">Warehouse (material &amp; Call Order)</option><option value="receiving">Receiving (register, BASTB/LHPB — edit &amp; hapus)</option><option value="coowner">Co-Owner (semua menu, upload &amp; ubah data)</option><option value="angkutan">Angkutan (jadwal angkutan berat &amp; monitoring kontrak angber)</option><option value="lihat">Viewer (hanya melihat semua menu &amp; riwayat, tanpa Pengaturan)</option><option value="custom">Custom (pilih akses sendiri — centang di bawah)</option></select>' +
+      '<button class="btn sm primary" data-act="add-user">Tambah</button></div>' +
+      '<div class="perm-box" id="nuPerms" hidden><div class="small muted" style="margin:8px 0 2px">Centang akses untuk peran <b>Custom</b>:</div>' + permsHtml('data-nperm', ['up_stock', 'up_oa']) + '</div></div>' +
       '<div><div style="font-weight:700;margin-bottom:6px">Ganti password saya</div><div class="toolbar">' +
       '<input class="input sm" id="cpPw" type="password" placeholder="Password baru" autocomplete="new-password">' +
       '<input class="input sm" id="cpPw2" type="password" placeholder="Ulangi password baru" autocomplete="new-password">' +
       '<button class="btn sm primary" data-act="change-pw">Simpan</button></div></div></div>' +
-      '<div class="small muted" style="margin-top:10px"><b>Owner Utama</b>: atur token GitHub &amp; pengguna. <b>Co-Owner</b>: upload data SAP, pilih versi data, kelola order/dokumen/foto/sinonim — publikasi memakai token Owner Utama. <b>Warehouse</b>: material, kontrak, Call Order, ajukan Pass Keluar, Register, Penerimaan Material &amp; Pengembalian Material/Penitipan DC (tanpa edit/hapus), Reservasi Armada. <b>Receiving</b>: seperti Warehouse + edit &amp; hapus Register, Penerimaan Material &amp; Pengembalian Material/Penitipan DC. <b>Angkutan</b>: hanya Reservasi &amp; Riwayat Armada (isi, edit &amp; master armada). Untuk Co-Owner/Angkutan, isi password orang tersebut (lama atau baru) agar akses publikasinya terkunci untuk dia.</div></div>' +
+      '<div class="small muted" style="margin-top:10px"><b>Custom</b>: dasar Viewer + akses yang Anda centang (mis. upload ZMB52 &amp; ME2M saja). Ubah centang cukup klik Simpan tanpa password, kecuali akun tsb baru pertama kali diberi akses simpan/upload. <b>Owner Utama</b>: atur token GitHub &amp; pengguna. <b>Co-Owner</b>: upload data SAP, pilih versi data, kelola order/dokumen/foto/sinonim — publikasi memakai token Owner Utama. <b>Warehouse</b>: material, kontrak, Call Order, ajukan Pass Keluar, Register, Penerimaan Material &amp; Pengembalian Material/Penitipan DC (tanpa edit/hapus), Reservasi Armada. <b>Receiving</b>: seperti Warehouse + edit &amp; hapus Register, Penerimaan Material &amp; Pengembalian Material/Penitipan DC. <b>Angkutan</b>: hanya Reservasi &amp; Riwayat Armada (isi, edit &amp; master armada). Untuk Co-Owner/Angkutan, isi password orang tersebut (lama atau baru) agar akses publikasinya terkunci untuk dia.</div></div>' +
       '<div class="card card-pad" style="margin-top:16px"><h4 class="section-title">Koneksi GitHub</h4><p class="muted small" style="margin-top:0">Agar upload &amp; perubahan langsung tampil untuk semua pengguna.</p>' +
       (S.tokenBad ? '<div class="pending-banner card card-pad" style="display:block;margin:0 0 10px"><b style="color:var(--bad)">Token GitHub sudah tidak berlaku (kedaluwarsa/dicabut).</b><div class="small">Semua akun (Angkutan, Warehouse, Receiving, Co-Owner) belum bisa menyimpan. Buat token baru dengan langkah di bawah, tempel, lalu klik <b>Simpan &amp; Tes</b>. Token baru otomatis dibagikan ke semua akun, jadi tidak perlu atur ulang password siapa pun. Saat membuat token, pilih <b>Expiration</b> yang panjang (mis. 1 tahun) agar tidak cepat habis.</div></div>' : '') +
       '<div class="toolbar" style="margin-bottom:10px"><span>Status:</span>' + (tok ? '<span class="badge ok">Terhubung ke ' + esc(ghRepo()) + '</span>' : '<span class="badge warn">Belum terhubung</span>') + '</div>' +
@@ -2389,7 +2528,7 @@
   async function handleFiles(files) {
     files = Array.prototype.slice.call(files || []);
     if (!files.length) return;
-    if (!isOwner()) { toast('Hanya Owner yang dapat meng-upload data', true); return; }
+    if (!canUploadAny()) { toast('Akun ini tidak punya akses upload data', true); return; }
     var parsed = [], log = [];
     // File KK Logistik (WPNB) → rencana kerja Monitoring WPNB, bukan data SAP
     var wlog = [], rest = [];
@@ -2399,6 +2538,7 @@
         try { wbuf = await wf.arrayBuffer(); isW = WpnbPlan.isPlanBook(XLSX.read(new Uint8Array(wbuf), { type: 'array', bookSheets: true }).SheetNames, wf.name); } catch (e) { isW = false; }
       }
       if (!isW) { rest.push(wf); continue; }
+      if (!canUp('wpnb')) { wlog.push('✗ ' + wf.name + ': akun ini tidak punya akses upload KK WPNB'); continue; }
       loading('Membaca rencana kerja WPNB dari ' + wf.name + '…');
       try {
         var wr = await wpnbMod().importFile(wf, wbuf);
@@ -2428,6 +2568,7 @@
         } catch (e) { kind = null; }
       }
       if (!kind) { rest2.push(tf); continue; }
+      if (!canUp('tor')) { tlog.push('✗ ' + tf.name + ': akun ini tidak punya akses upload MC.9 / produksi BOE'); continue; }
       loading('Membaca ' + (kind === 'mc9' ? 'MC.9' : kind === 'tor' ? 'data TOR' : 'produksi BOE') + ' dari ' + tf.name + '…');
       try {
         var twb = twb0 || XLSX.read(new Uint8Array(tbuf), { type: 'array', cellDates: true });
@@ -2489,6 +2630,15 @@
       if (parsed.some(function (p) { return p.parts.some(function (pt) { return pt.type === 'mb51'; }); })) {
         try { ds.mb51det = clone((await loadDet()) || { m: {}, mt: {}, min: null, max: null, rows: 0 }); } catch (e) { ds.mb51det = { m: {}, mt: {}, min: null, max: null, rows: 0 }; }
       }
+      // akun Custom: hanya jenis data yang diizinkan
+      parsed = parsed.filter(function (p) {
+        var t0 = function (pt) { return pt.type === 'me3n' ? 'oa' : pt.type === 'mb52' ? 'stock' : pt.type; };
+        var bad = p.parts.filter(function (pt) { return !canUp(t0(pt)); });
+        if (!bad.length) return true;
+        log.push('✗ ' + p.name + ': akun ini tidak punya akses upload ' + bad.map(function (pt) { return TYPE_SHORT[t0(pt)] || t0(pt); }).join(', '));
+        return false;
+      });
+      if (!parsed.length) { S.lastLog = log.join('\n'); loading(false); render(); return; }
       parsed.forEach(function (p) {
         var notes = Model.ingest(ds, p, S.settings);
         log.push('✓ ' + p.name + ' (tanggal data ' + p.date + ')\n   ' + notes.join('\n   '));
@@ -2716,9 +2866,14 @@
       toast(e.message === 'Username atau password salah' ? 'Password salah' : e.message, true);
     }
   }
-  async function setRole(u, role, pw) {
+  async function setRole(u, role, pw, perms) {
     if (!isMainOwner() || !u || u.role === 'owner') return;
-    if (Vault.hasAdminKey(role)) {
+    // Custom: ubah centang akses saja tanpa password bila kebutuhan kunci simpan tidak berubah
+    if (role === 'custom' && !pw && u.role === 'custom' && Vault.hasAdminKey(role, perms) === !!u.ak) {
+      await saveUsers(S.users.map(function (x) { return x.id === u.id ? Object.assign({}, u, { perms: perms }) : x; }), u.name + ' → akses Custom diubah');
+      return;
+    }
+    if (Vault.hasAdminKey(role, perms)) {
       if (!S.adminKey) { toast('Bagikan token dulu: Koneksi GitHub → isi password Anda → Bagikan ke Co-Owner', true); return; }
       if (pw && !(await adminKeyFresh())) { toast(STALE_AK, true); return; }
       if (!pw || pw.length < 6) { toast('Isi password ' + u.name + ' (min. 6 karakter) untuk mengaktifkan akses ' + roleLabel(role), true); return; }
@@ -2727,11 +2882,12 @@
     if (pw) {
       if (pw.length < 6) { toast('Password minimal 6 karakter', true); return; }
       loading('Menyimpan…');
-      entry = await Vault.makeUser(u.name, pw, role, S.key, null, S.adminKey);
+      entry = await Vault.makeUser(u.name, pw, role, S.key, null, S.adminKey, perms);
       loading(false);
     } else {
       entry = Object.assign({}, u, { role: role });
       delete entry.ak; delete entry.aiv;
+      if (role === 'custom') entry.perms = perms || []; else delete entry.perms;
     }
     await saveUsers(S.users.map(function (x) { return x.id === u.id ? entry : x; }), u.name + ' → ' + roleLabel(role) + (pw ? ' (password diatur)' : ''));
   }
@@ -3147,7 +3303,7 @@
       }
       if (it.ro.oa === key) { it.ro.qty = v; saveCart(); }
     } else {
-      var tr = t.closest('#roTable tr[data-m], #bauTable tr[data-m]');
+      var tr = t.closest('.ro-table tr[data-m], #bauTable tr[data-m]');
       if (!tr) return;
       var it2 = item(tr.getAttribute('data-m'));
       if (!it2) return;
@@ -3177,6 +3333,8 @@
 
   document.addEventListener('change', function (e) {
     var t = e.target;
+    if (t.id === 'nuRole') { var np0 = $('#nuPerms'); if (np0) np0.hidden = t.value !== 'custom'; return; }
+    if (t.hasAttribute('data-role')) { var pb = t.closest('tr').querySelector('.perm-box'); if (pb) pb.hidden = t.value !== 'custom'; return; }
     if (t.hasAttribute('data-pick')) {
       var m = t.getAttribute('data-m'), kind = t.getAttribute('data-pick');
       if (kind === 'ro') setRO(m, t.checked, t.getAttribute('data-key'));
@@ -3273,14 +3431,17 @@
         inp.value = a.getAttribute('data-v');
         inp.dispatchEvent(new Event('input', { bubbles: true }));
       }
-      else if (act === 'remove') { delete S.cart.items[a.getAttribute('data-m')]; saveCart(); renderCO(); }
+      else if (act === 'remove') { var rmM = a.getAttribute('data-m'), rmIt = S.cart.items[rmM]; if (currentRoute().name === 'pass' && rmIt && (rmIt.ro.on || rmIt.bau.on)) rmIt.out = { on: false, qty: null, note: '' }; else delete S.cart.items[rmM]; saveCart(); rerenderOut(); }
       else if (act === 'clear-co') {
         if (confirm('Kosongkan semua material di Call Order?')) { S.cart.items = {}; saveCart(); renderCO(); }
       }
       else if (act === 'pass-submit') submitPass();
-      else if (act === 'remove-manual') { var rid = a.getAttribute('data-mid'); S.cart.manualOut = manualOut().filter(function (x) { return x.id !== rid; }); saveCart(); renderCO(); }
+      else if (act === 'remove-manual') { var rid = a.getAttribute('data-mid'); S.cart.manualOut = manualOut().filter(function (x) { return x.id !== rid; }); saveCart(); rerenderOut(); }
       else if (act === 'pass-preview') { var pl = outPayload(); passMod().previewDraft(pl.head, pl.items); }
       else if (act === 'kertas') { kkOpen(a.getAttribute('data-po') || null); }
+      else if (act === 'kk-show') { var kp = a.getAttribute('data-po'); S.kkShow = S.kkShow || {}; S.kkShow[kp] = !S.kkShow[kp]; renderCO(); var kc = view.querySelector('[data-kkpo="' + kp + '"]'); if (kc && S.kkShow[kp]) kc.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+      else if (act === 'bau-approve') { bauApprove(); }
+      else if (act === 'kk-approve') { kkApprove(a.getAttribute('data-po'), a.getAttribute('data-fmt')); }
       else if (act === 'kk-tab') { S.kk.active = +a.getAttribute('data-i'); renderKK(); }
       else if (act === 'kk-reload') { if (confirm('Buang semua perubahan dan ambil ulang data dari Call Order?')) { var pa = S.kk && S.kk.groups[S.kk.active] ? S.kk.groups[S.kk.active].po : null; kkBuild(pa); renderKK(); } }
       else if (act === 'kk-dl') { kkDownload([S.kk.groups[S.kk.active]]); }
@@ -3346,13 +3507,21 @@
       else if (act === 'other') { e.stopPropagation(); showOther(a, a.getAttribute('data-m')); }
       else if (act === 'close-pop') closePop();
       else if (act === 'ord-toggle') { S.ordOpen = S.ordOpen === a.getAttribute('data-id') ? null : a.getAttribute('data-id'); renderOrders(); }
+      else if (act === 'ord-kk') {
+        var krec = allOrders().filter(function (r) { return r.id === a.getAttribute('data-id'); })[0];
+        if (!krec) return;
+        var kg = kkOfRec(krec).gs; if (!kg.length) { toast('Kertas kerja tidak tersedia', true); return; }
+        var kfn = kkFile(kg).replace('Kertas Kerja RO', 'Kertas Kerja RO ' + krec.id);
+        if (a.getAttribute('data-fmt') === 'pdf') { loading('Membuat PDF…'); window.KertasRO.pdfFile(kg, kfn.replace(/\.docx$/, '')).then(function () { loading(false); }); }
+        else { loading('Membuat kertas kerja…'); window.KertasRO.build(kg, kfn).catch(function (err) { toast('Gagal: ' + err.message, true); }).then(function () { loading(false); }); }
+      }
       else if (act === 'ord-excel' || act === 'ord-copy' || act === 'ord-del') {
         var rid = a.getAttribute('data-id');
         var rec = allOrders().filter(function (r) { return r.id === rid; })[0];
         if (!rec) return;
         if (act === 'ord-excel') {
           loading('Menyiapkan file Excel…');
-          Exporter.exportCallOrder(recToCo(rec)).then(function (fn) { toast('File dibuat: ' + fn); })
+          Exporter.exportCallOrder(Object.assign(recToCo(rec), { roGroups: [] })).then(function (fn) { toast('File dibuat: ' + fn); })
             .catch(function (err) { toast('Gagal export: ' + err.message, true); }).then(function () { loading(false); });
         } else if (act === 'ord-copy') {
           if (!confirm('Salin ' + rid + ' ke Call Order? Isi Call Order yang sama akan ditimpa.')) return;
@@ -3419,7 +3588,7 @@
       else if (act === 'set-role') {
         var rid = a.getAttribute('data-id'), ru = S.users.filter(function (x) { return x.id === rid; })[0];
         var row = a.closest('tr'), nrole = row.querySelector('[data-role]').value, rpw = row.querySelector('[data-rpw]').value;
-        setRole(ru, nrole, rpw);
+        setRole(ru, nrole, rpw, nrole === 'custom' ? readPerms(row, 'data-perm') : null);
       }
       else if (act === 'drop-pending') {
         if (!confirm('Buang semua perubahan yang belum dipublikasikan di browser ini?')) return;
@@ -3428,15 +3597,15 @@
       }
       else if (act === 'add-user') {
         if (!isMainOwner()) return;
-        var nu = $('#nuName').value.trim(), np = $('#nuPw').value, nr = $('#nuRole').value;
+        var nu = $('#nuName').value.trim(), np = $('#nuPw').value, nr = $('#nuRole').value, nperm = nr === 'custom' ? readPerms($('#nuPerms'), 'data-nperm') : null;
         if (nu.length < 3 || np.length < 6) { toast('Username min. 3 karakter, password min. 6 karakter', true); return; }
         loading('Menambah pengguna…');
         Vault.hashUser(nu).then(function (h) {
           if (S.users.some(function (x) { return x.id === h; })) throw new Error('Username sudah ada');
-          if (Vault.hasAdminKey(nr) && !S.adminKey) throw new Error('Bagikan token dulu (Koneksi GitHub → Bagikan ke Co-Owner), lalu tambahkan ' + roleLabel(nr));
-          return Vault.hasAdminKey(nr) ? adminKeyFresh().then(function (ok) { if (!ok) throw new Error(STALE_AK); }) : null;
+          if (Vault.hasAdminKey(nr, nperm) && !S.adminKey) throw new Error('Bagikan token dulu (Koneksi GitHub → Bagikan ke Co-Owner), lalu tambahkan ' + roleLabel(nr));
+          return Vault.hasAdminKey(nr, nperm) ? adminKeyFresh().then(function (ok) { if (!ok) throw new Error(STALE_AK); }) : null;
         }).then(function () {
-          return Vault.makeUser(nu, np, nr, S.key, null, S.adminKey);
+          return Vault.makeUser(nu, np, nr, S.key, null, S.adminKey, nperm);
         }).then(function (entry) {
           loading(false);
           return saveUsers(S.users.concat([entry]), 'pengguna ' + entry.name + ' ditambahkan');
@@ -3455,9 +3624,9 @@
         if (c1 !== c2) { toast('Konfirmasi password tidak sama', true); return; }
         var me = S.users.filter(function (x) { return x.id === S.user.id; })[0];
         loading('Menyimpan password…');
-        (S.adminKey && Vault.hasAdminKey(me.role) ? adminKeyFresh() : Promise.resolve(true)).then(function (ok) {
+        (S.adminKey && Vault.hasAdminKey(me.role, me.perms) ? adminKeyFresh() : Promise.resolve(true)).then(function (ok) {
           if (!ok) throw new Error(STALE_AK);
-          return Vault.makeUser(me.name, c1, me.role, S.key, null, S.adminKey);
+          return Vault.makeUser(me.name, c1, me.role, S.key, null, S.adminKey, me.perms);
         }).then(function (entry) {
           loading(false);
           return saveUsers(S.users.map(function (x) { return x.id === me.id ? entry : x; }), 'password ' + me.name + ' diganti');
@@ -3522,7 +3691,7 @@
     var sess = sessionGet();
     if (sess && sess.user) {
       var u = S.users.filter(function (x) { return x.id === sess.user.id; })[0];
-      if (u) { S.user = { id: u.id, name: u.name, role: u.role }; S.key = Vault.fromB64(sess.key); S.adminKey = sess.ak && Vault.hasAdminKey(u.role) ? Vault.fromB64(sess.ak) : null; }
+      if (u) { S.user = { id: u.id, name: u.name, role: u.role, perms: u.perms || null }; S.key = Vault.fromB64(sess.key); S.adminKey = sess.ak && Vault.hasAdminKey(u.role, u.perms) ? Vault.fromB64(sess.ak) : null; }
       else sessionClear();
     }
     if (!S.user) { loading(false); showLogin(); return; }

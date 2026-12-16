@@ -188,6 +188,7 @@
       document.body.appendChild(a);
       a.click();
       setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+      root.Exporter.last = { blob: blob, name: fn };
       return fn;
     });
   }

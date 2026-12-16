@@ -3,7 +3,7 @@
  * - Material rutin W202 (fast moving tier 1/2): Safety Stock, ROP/Min, Max, status KRITIS / RE-ORDER / MENUNGGU PO / AMAN,
  *   qty to be order (dibatasi sisa nilai kontrak), opsi STO dari W201/W204.
  * - Material stok bersama Zona 7 (OCTG & chemical, master dari file Excel): PERLU PENGADAAN / BISA STO / MENUNGGU PO / CUKUP.
- * Sumber data (semua sudah ada di website): ZMB52 (stok W202/W201/W204), ZMB51 W202 (pemakaian), ME3M (PO outstanding & kontrak),
+ * Sumber data (semua sudah ada di website): ZMB52 (stok W202/W201/W204), ZMB51 W202 (pemakaian), ME2M (PO outstanding & kontrak),
  * List Kontrak Zona 7 & ZEN Tools (delivery time, sisa nilai, masa berlaku).
  */
 (function (root) {
@@ -122,6 +122,7 @@
     var proc = st === 'BISA STO' || st === 'PERLU PENGADAAN' ? Math.max(0, MX - AT - sto) : 0;
     var q = nn('qty'); if (q != null && (st === 'BISA STO' || st === 'PERLU PENGADAAN')) proc = Math.max(0, q);
     var lot = nn('lot'); if (lot > 0 && proc > 0) proc = Math.ceil(proc / lot) * lot;
+    if (a.maxNote && String(a.maxNote).trim()) used.maxNote = String(a.maxNote).trim();
     return { rAvg: G, rSd: H, rDt: dt, rLt: N, rLtStock: X, rSs: SS, rRop: RO, rMax: MX, rStatus: st, stoQty: sto, qtyOrder: proc, valOrder: proc * (b.price || 0),
       lvl: G === 0 ? '' : W >= RO ? 'AMAN' : AT >= RO ? 'MENUNGGU PO' : W < SS ? 'KRITIS' : 'RE-ORDER',
       adj: Object.keys(used).length ? Object.assign({ note: a.note || '', by: a.by || '', at: a.at || '' }, used) : null };
@@ -146,7 +147,7 @@
     var lot = num(a.lot);
     if (lot > 0 && AK > 0) AK = Math.ceil(AK / lot - 1e-9) * lot;
     if (num(a.qty) != null && (status === 'KRITIS' || status === 'RE-ORDER')) AK = Math.max(0, num(a.qty));
-    var used = {}; ['basis', 'avg', 'sd', 'sf', 'op', 'maxM', 'dt', 'ss', 'rop', 'max', 'lot', 'qty', 'fm', 'noCap'].forEach(function (k) { if (a[k] != null && a[k] !== '' && a[k] !== false) used[k] = a[k]; });
+    var used = {}; ['basis', 'avg', 'sd', 'sf', 'op', 'maxM', 'dt', 'ss', 'rop', 'max', 'maxNote', 'lot', 'qty', 'fm', 'noCap'].forEach(function (k) { if (a[k] != null && a[k] !== '' && a[k] !== false) used[k] = a[k]; });
     return {
       total: basis === 'BERJALAN' ? b.sumR : b.sumS, rAvg: G, rSd: H, nMonths: (basis === 'BERJALAN' ? b.bR : b.bS).filter(function (x) { return x > 0; }).length,
       rDt: M, rLt: N, rLtStock: Pq, rSs: R, rRop: S, rMax: T, rStatus: status, qtySaran: AI, qtyKontrak: AJ, qtyOrder: AK, valOrder: AK * (b.price || 0),
@@ -487,7 +488,7 @@
     }
     function dateLine(R) {
       var sd = (S.idx && S.idx.homeDate) || (S.ds.stock && S.ds.stock.plants && S.ds.stock.plants[DEFAULT_P.home] && S.ds.stock.plants[DEFAULT_P.home].date) || (S.ds.stock && S.ds.stock.date), od = S.ds.oa && S.ds.oa.date, rd = S.ds.mb25 && S.ds.mb25.date;
-      return 'Cut-off transaksi (MB51 terakhir): <b>' + fd(R.cut) + '</b> · Stok W202 per: <b>' + fd(sd) + '</b> · PO/ME3M per: <b>' + fd(od) + '</b> · Reservasi MB25 per: <b>' + (rd ? fd(rd) : 'belum ada (dianggap 0)') + '</b> · Tahun dashboard <b>' + R.year + '</b>';
+      return 'Cut-off transaksi (MB51 terakhir): <b>' + fd(R.cut) + '</b> · Stok W202 per: <b>' + fd(sd) + '</b> · PO/ME2M per: <b>' + fd(od) + '</b> · Reservasi MB25 per: <b>' + (rd ? fd(rd) : 'belum ada (dianggap 0)') + '</b> · Tahun dashboard <b>' + R.year + '</b>';
     }
     function emptyMsg() {
       return '<div class="card empty"><h3>Data belum lengkap</h3><p>Re-Order Point membutuhkan data <b>ZMB52</b> (stok) dan <b>ZMB51 W202</b> (pemakaian). Upload di menu <a href="#/data">Upload Database</a>.</p></div>';
@@ -511,7 +512,7 @@
       var tile = function (cls, lbl, n, tab, st) { return '<button class="rop-tile ' + cls + (ui.tab === tab && ui.st === st ? ' on' : '') + '" data-rop-tab="' + tab + '" data-rop-st="' + st + '"><span>' + lbl + '</span><b>' + nf0.format(n) + '</b></button>'; };
       var html = basisPanel(R0, 'use') +
         '<div class="card card-pad rop-head"><div class="small muted">' + dateLine(R) + '</div>' + basisLine(R0, nv) +
-        (S.ds.oa && !(S.ds.oa.pos && S.ds.oa.pos.length) ? '<div class="small" style="color:var(--warn);margin-top:6px">⚠ Data PO outstanding belum ada — upload ulang file ME3M (kolom <i>Still to be delivered (qty)</i>) agar status MENUNGGU PO terhitung.</div>' : '') +
+        (S.ds.oa && !(S.ds.oa.pos && S.ds.oa.pos.length) ? '<div class="small" style="color:var(--warn);margin-top:6px">⚠ Data PO outstanding belum ada — upload ulang file ME2M (kolom <i>Still to be delivered (qty)</i>) agar status MENUNGGU PO terhitung.</div>' : '') +
         '<div class="rop-tiles">' +
         tile2('bad', 'Kritis', 'KRITIS') + tile2('warn', 'Re-order', 'RE-ORDER') + tile2('info', 'Menunggu PO', 'MENUNGGU PO') + tile2('ok', 'Aman', 'AMAN') +
         '</div>' + (s.offAlert ? '<div class="small muted" style="margin-bottom:4px"><span class="rop-st off">NONAKTIF</span> ' + s.offAlert + ' material Kritis / Re-order / Menunggu PO dinonaktifkan — tidak dihitung &amp; tidak dikirim ke Telegram</div>' : '') + '<div class="small muted">Estimasi nilai order General Material (Kritis + Re-order): <b>' + rp(s.valOrder) + '</b> · Estimasi pengadaan D&amp;P · Chemical · OCTG: <b>' + rp(s.valSB) + '</b></div></div>';
@@ -601,7 +602,7 @@
         '<li>Pemakaian W202 dari <b>ZMB51</b> (padanan KIMAP lama → baru digabung). Rata-rata bulanan dihitung dari 2 basis 24 bulan: <b>STATIS</b> (Jan ' + (R.year - 2) + ' – Des ' + (R.year - 1) + ') dan <b>BERJALAN</b> (24 bulan s.d. cut-off ' + fd(R.cut) + '); dipakai basis dengan rata-rata tertinggi.</li>' +
         '<li>Lead time = delivery time kontrak (List Kontrak Zona 7 / ZEN Tools, default ' + P.dtDef + ' HK) + order point ' + P.op + ' HK. ' + P.hk + ' HK = 1 bulan.</li>' +
         '<li>Safety Stock = ' + P.sf + ' × std dev bulanan × √(lead time ÷ ' + P.hk + ') · ROP/Min = ⌈SS + pemakaian selama lead time⌉ · Max = ⌈ROP + ' + P.maxM + ' bulan pemakaian⌉.</li>' +
-        '<li>Hanya material <b>fast moving</b> (keluar di ' + (R.year - 2) + ' dan/atau ' + (R.year - 1) + ' → Tier 1 / Tier 2) yang masuk notifikasi. <b>Stok tersedia = stok aktual W202 (ZMB52) − reservasi open (MB25)</b>; PO outstanding dari ME3M (<i>Still to be delivered</i>).</li>' +
+        '<li>Hanya material <b>fast moving</b> (keluar di ' + (R.year - 2) + ' dan/atau ' + (R.year - 1) + ' → Tier 1 / Tier 2) yang masuk notifikasi. <b>Stok tersedia = stok aktual W202 (ZMB52) − reservasi open (MB25)</b>; PO outstanding dari ME2M (<i>Still to be delivered</i>).</li>' +
         '<li>Status: AMAN bila stok tersedia ≥ ROP · MENUNGGU PO bila tersedia + PO ≥ ROP · KRITIS bila tersedia &lt; SS · selain itu RE-ORDER. Qty to be order = Max − (tersedia + PO), dibatasi sisa nilai kontrak ÷ harga.</li>' +
         '<li><b>D&amp;P · Chemical · OCTG</b> (stok bersama Zona 7 — Drilling &amp; Production: wellhead/X-mas tree, packer, plug, landing nipple, sliding door, bit, sucker rod, dll; Chemical; OCTG: tubing, casing, pup joint, pipa; + ' + Object.keys((root.ROP_MASTER || {}).sb || {}).length + ' material master Excel). <b>General Material</b> = selain itu. Bila di bawah ROP → BISA STO dari ' + P.p2 + '/' + P.p3 + ' bila ada stok, selain itu PERLU PENGADAAN.</li></ol></details>';
     }
@@ -619,6 +620,8 @@
       if (!r) { view.innerHTML = html + '<div class="card empty"><h3>Material tidak ditemukan</h3><p>Material belum pernah keluar / di-PO di W202 sejak ' + R.P.histStart + ' dan tidak ada stoknya.</p></div>'; bindCek(view); return; }
       var isSB = !!r.sb;
       var stName = isSB ? r.status : r.rStatus;
+      var ordQ = isSB ? (r.procQty || 0) : r.qtyOrder;
+      var ordOk = !!ctx.addOrder && ordQ > 0 && (isSB ? (stName === 'PERLU PENGADAAN' || stName === 'BISA STO') : (stName === 'KRITIS' || stName === 'RE-ORDER'));
       html += '<div class="card card-pad"><div class="rop-title"><div><div class="mono small muted">' + esc(r.m) + '</div><h2 style="margin:2px 0">' + esc(r.d) + '</h2><div class="small muted">Satuan: ' + esc(r.u) + ' · Lead time ' + (isSB ? r.lt : r.rLt) + ' HK · Basis ' + r.basis + (R.basis.state === 'det' ? ' · <b>pemakaian dari ' + esc(vb ? BASIS[vb].short : basisShort(R.basis.cfg)) + '</b>' + (vb ? ' <span class="rop-st warn">tampilan saja</span>' : '') : '') + '</div></div><div class="rop-badges">' +
         (isSB ? '<span class="rop-st sb">' + esc(r.group || 'D&P · CHEMICAL · OCTG') + '</span>' : '') + badge(stName, r.off) + (true ? '<span class="rop-sw-lbl" title="Material nonaktif tidak dihitung Kritis / Re-order dan tidak dikirim ke Telegram">' + swHtml(r) + ' ' + (r.off ? 'Nonaktif' : 'Aktif') + '</span>' : '') + (r.adj && !isSB ? '<span class="rop-st warn" title="Perhitungan material ini disesuaikan manual">✎ DISESUAIKAN</span>' : '') + (r.tier ? '<span class="rop-st info">' + r.tier + '</span>' : '<span class="rop-st">NON-FM</span>') + '</div></div>' +
         '<div class="rop-decision ' + (STC[stName] || '') + '">' + decision(r, R) + '</div>' +
@@ -627,14 +630,14 @@
         kpi('Tersedia + PO', q0(r.availPO), 'PO outstanding ' + q0(r.poOut)) +
         kpi('Safety stock', q1(isSB ? r.ss : r.rSs), 'SF ' + (!isSB && r.sfUsed != null ? r.sfUsed : R.P.sf) + ' × SDL') +
         kpi('ROP / Min', q0(isSB ? r.rop : r.rRop), 'SS + lead time stock ' + q1(isSB ? r.ltStock : r.rLtStock)) +
-        kpi('Max', q0(isSB ? r.max : r.rMax), 'ROP + ' + (!isSB && r.maxMUsed != null ? r.maxMUsed : R.P.maxM) + ' bln pemakaian') +
+        kpi('Max', q0(isSB ? r.max : r.rMax), r.adj && r.adj.maxNote ? esc(r.adj.maxNote) : 'ROP + ' + (!isSB && r.maxMUsed != null ? r.maxMUsed : R.P.maxM) + ' bln pemakaian') +
         (isSB ? kpi('Saran STO', r.stoQty ? q0(r.stoQty) : '—', r.stoFrom ? 'dari ' + r.stoFrom : 'W201 ' + q0(r.w201) + ' · W204 ' + q0(r.w202)) + kpi('Qty pengadaan', r.procQty ? q0(r.procQty) : '—', '± ' + rp(r.procVal))
           : kpi('Qty to be order', r.qtyOrder ? q0(r.qtyOrder) : '—', 'Max − (tersedia + PO)') + kpi('Est. nilai order', r.valOrder ? fmtShort(r.valOrder) : '—', rp(r.valOrder) + ' · harga ' + rp(r.price))) +
         kpi('Pemakaian / bulan', q1(isSB ? r.avg : r.rAvg), 'basis ' + r.basis) +
         '</div>' +
         (!isSB && r.sto ? '<div class="rop-note warn">⇄ BISA STO – tersedia W201: ' + q0(r.w201) + ' · W204: ' + q0(r.w202) + ' ' + esc(r.u) + '. Pertimbangkan STO dari ' + esc(r.stoFromR) + ' sebelum PR/PO.</div>' : '') +
         (r.notes && r.notes.length ? '<div class="rop-note">Catatan: ' + esc(r.notes.join(' · ')) + '</div>' : '') +
-        ((stName === 'KRITIS' || stName === 'RE-ORDER') && r.qtyOrder > 0 && ctx.addOrder ? '<div style="margin-top:10px"><button class="btn primary" data-rop-order="' + esc(r.m) + '" data-qty="' + r.qtyOrder + '">+ Masukkan ke Call Order (' + q0(r.qtyOrder) + ' ' + esc(r.u) + ')</button> <button class="btn" data-act="analisa" data-m="' + esc(r.m) + '">Analisa Material (MB51)</button> ' + adjBtn(r, isSB) + '</div>' : '<div style="margin-top:10px"><button class="btn sm" data-act="analisa" data-m="' + esc(r.m) + '">Analisa Material (MB51)</button> ' + adjBtn(r, isSB) + '</div>') +
+        (ordOk ? '<div style="margin-top:10px"><button class="btn primary" data-rop-order="' + esc(r.m) + '" data-qty="' + ordQ + '">+ Masukkan ke Call Order (' + q0(ordQ) + ' ' + esc(r.u) + ')</button> <button class="btn" data-act="analisa" data-m="' + esc(r.m) + '">Analisa Material (MB51)</button> ' + adjBtn(r, isSB) + '</div>' : '<div style="margin-top:10px"><button class="btn sm" data-act="analisa" data-m="' + esc(r.m) + '">Analisa Material (MB51)</button> ' + adjBtn(r, isSB) + '</div>') +
         (!vb ? adjPanel(r, R) : '') +
         '</div>';
       if (cmp) html += compareCard(cmp, vb || R.basis.cfg.use, R);
@@ -675,7 +678,7 @@
         '</tbody></table></div>' : '<div class="muted small">' + (S.ds.mb25 ? 'Tidak ada reservasi open untuk material ini.' : 'Data MB25 belum diupload — reservasi dianggap 0.') + '</div>') + '</div>';
       html += '<div class="card card-pad"><h4 class="section-title">Riwayat PO W202 (terbaru di atas)</h4>' + (r.pos.length ? '<div class="table-wrap"><table class="grid"><thead><tr><th>No PO / Item</th><th>Tgl PO</th><th>Supplier</th><th>No OA</th><th class="num">Qty PO</th><th class="num">Still to deliver</th><th>Status</th><th class="num">Harga (Rp)</th></tr></thead><tbody>' +
         r.pos.slice(0, 15).map(function (p) { return '<tr><td class="mono">' + esc(p.po) + ' / ' + esc(p.item) + '</td><td>' + fd(p.date) + '</td><td class="small">' + esc(p.vendor || '') + '</td><td class="mono">' + esc(p.oa || '—') + '</td><td class="num">' + q0(p.qty) + '</td><td class="num">' + q0(p.open) + '</td><td>' + (p.open > 0 ? '<span class="rop-st info">OUTSTANDING</span>' : '<span class="small muted">SELESAI</span>') + '</td><td class="num">' + nf0.format(p.price || 0) + '</td></tr>'; }).join('') +
-        '</tbody></table></div>' + (r.pos.length > 15 ? '<div class="small muted">Menampilkan 15 dari ' + r.pos.length + ' item PO.</div>' : '') : '<div class="muted small">' + (S.ds.oa && S.ds.oa.pos && S.ds.oa.pos.length ? 'Tidak ada PO W202 untuk material ini.' : 'Data PO belum ada — upload ulang file ME3M.') + '</div>') + '</div>';
+        '</tbody></table></div>' + (r.pos.length > 15 ? '<div class="small muted">Menampilkan 15 dari ' + r.pos.length + ' item PO.</div>' : '') : '<div class="muted small">' + (S.ds.oa && S.ds.oa.pos && S.ds.oa.pos.length ? 'Tidak ada PO W202 untuk material ini.' : 'Data PO belum ada — upload ulang file ME2M.') + '</div>') + '</div>';
       view.innerHTML = html;
       bindCek(view);
     }
@@ -844,7 +847,7 @@
     var ADJ_F = [
       ['basis', 'Basis pemakaian', 'sel'], ['avg', 'Rata-rata pemakaian / bulan (G)', 'n'], ['sd', 'Std dev bulanan (H)', 'n'],
       ['sf', 'Safety factor (SF)', 'n'], ['dt', 'Delivery time (HK)', 'n'], ['op', 'Waktu order point (HK)', 'n'], ['maxM', 'Max = ROP + … bulan pemakaian', 'n'],
-      ['ss', 'Safety stock (langsung)', 'n'], ['rop', 'ROP / Min (langsung)', 'n'], ['max', 'Max (langsung)', 'n'],
+      ['ss', 'Safety stock (langsung)', 'n'], ['rop', 'ROP / Min (langsung)', 'n'], ['max', 'Max (langsung)', 'n'], ['maxNote', 'Catatan Max (tampil di bawah angka Max)', 't'],
       ['lot', 'Kelipatan order (MOQ / per pack)', 'n'], ['qty', 'Qty to be order (langsung)', 'n']
     ];
     function adjBtn(r, isSB) {
@@ -861,6 +864,7 @@
       var auto = { basis: 'Otomatis (tertinggi: ' + (r.sb && r._sb ? r._sb.basis : r._b.basis) + ')', avg: nf2.format(A.rAvg), sd: nf2.format(A.rSd), sf: String(P.sf), dt: String(A.rDt), op: String(P.op), maxM: String(P.maxM), ss: nf2.format(A.rSs), rop: nf0.format(A.rRop), max: nf0.format(A.rMax), lot: 'tidak ada', qty: 'hasil rumus' };
       var field = function (f) {
         var k = f[0], v = a[k] != null ? a[k] : '';
+        if (f[2] === 't') return '<label class="adj-f' + (v !== '' ? ' on' : '') + '"><span>' + f[1] + '</span><input class="input sm" type="text" maxlength="80" data-adj="' + k + '" value="' + esc(v) + '" placeholder="mis. maksimal penyimpanan Gudang 20"' + dis + '></label>';
         if (f[2] === 'sel') return '<label class="adj-f"><span>' + f[1] + '</span><select class="input sm" data-adj="basis"' + dis + '><option value="">' + esc(auto.basis) + '</option><option value="STATIS"' + (v === 'STATIS' ? ' selected' : '') + '>STATIS (Jan ' + (R.year - 2) + ' – Des ' + (R.year - 1) + ')</option><option value="BERJALAN"' + (v === 'BERJALAN' ? ' selected' : '') + '>BERJALAN (24 bln s.d. cut-off)</option></select></label>';
         return '<label class="adj-f' + (v !== '' ? ' on' : '') + '"><span>' + f[1] + '</span><input class="input sm" type="number" step="any" min="0" data-adj="' + k + '" value="' + esc(v) + '" placeholder="otomatis: ' + esc(auto[k]) + '"' + dis + '></label>';
       };
@@ -869,7 +873,7 @@
         '<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center"><h4 class="section-title" style="margin:0">✎ Adjust perhitungan — ' + esc(r.m) + '</h4>' +
         (r.adj ? '<span class="small muted">Disesuaikan' + (a.by ? ' oleh <b>' + esc(a.by) + '</b>' : '') + (a.at ? ' · ' + fd(String(a.at).slice(0, 10)) : '') + '</span>' : '<span class="small muted">Belum ada penyesuaian — semua memakai rumus otomatis</span>') + '</div>' +
         '<p class="small muted" style="margin:6px 0 10px">Kosongkan kolom untuk memakai nilai otomatis (tertulis di dalam kolom). Isi <b>parameter</b> agar Safety Stock, ROP, Max dan Qty dihitung ulang dengan rumus, atau isi kolom <b>(langsung)</b> untuk menimpa hasilnya. Penyesuaian berlaku untuk semua pengguna dan ikut ke Notifikasi Re-Order Point.</p>' +
-        grp('1. Parameter pemakaian', ['basis', 'avg', 'sd']) + grp('2. Parameter lead time &amp; stok', ['sf', 'dt', 'op', 'maxM']) + grp('3. Timpa hasil langsung (opsional)', ['ss', 'rop', 'max']) + grp('4. Quantity to be order', ['lot', 'qty']) +
+        grp('1. Parameter pemakaian', ['basis', 'avg', 'sd']) + grp('2. Parameter lead time &amp; stok', ['sf', 'dt', 'op', 'maxM']) + grp('3. Timpa hasil langsung (opsional)', ['ss', 'rop', 'max', 'maxNote']) + grp('4. Quantity to be order', ['lot', 'qty']) +
         '<div class="adj-g"><div class="adj-grid">' + (r.sb ? '' :
         '<label class="adj-f"><span>Masuk notifikasi (fast moving)</span><select class="input sm" data-adj="fm"' + dis + '><option value="">Otomatis (' + esc(r._b.tier || 'NON-FM') + ')</option><option value="ya"' + (a.fm === 'ya' ? ' selected' : '') + '>Paksa masuk notifikasi</option><option value="tidak"' + (a.fm === 'tidak' ? ' selected' : '') + '>Keluarkan dari notifikasi</option></select></label>' +
         '<label class="adj-f" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" data-adj="noCap"' + (a.noCap ? ' checked' : '') + dis + '> <span>Abaikan batas sisa nilai kontrak</span></label>') +

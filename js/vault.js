@@ -54,18 +54,20 @@
 
   function isEditor(role) { return role === 'owner' || role === 'coowner'; }
   // Peran yang boleh publikasi (memegang kunci admin): Owner, Co-Owner, Warehouse (ajukan Pass Keluar) & Angkutan
-  function hasAdminKey(role) { return isEditor(role) || role === 'viewer' || role === 'receiving' || role === 'angkutan' || role === 'admin_angkutan'; }
+  // Peran Custom: akses dipilih Owner (centang). Kunci simpan hanya diberikan bila ada akses selain "lihat".
+  function hasAdminKey(role, perms) { return isEditor(role) || role === 'viewer' || role === 'receiving' || role === 'angkutan' || role === 'admin_angkutan' || (role === 'custom' && !!(perms && perms.length)); }
 
   // Bungkus kunci data (dan kunci admin untuk Owner/Co-Owner) dengan password pengguna -> entri users
-  function makeUser(username, password, role, dataKey, displayName, adminKey) {
+  function makeUser(username, password, role, dataKey, displayName, adminKey, perms) {
     var salt = C.getRandomValues(new Uint8Array(16)), iv = C.getRandomValues(new Uint8Array(12)), aiv = C.getRandomValues(new Uint8Array(12));
     role = role || 'viewer';
     return Promise.all([hashUser(username), kek(password, salt)]).then(function (r) {
       return Promise.all([
         C.subtle.encrypt({ name: 'AES-GCM', iv: iv }, r[1], dataKey),
-        adminKey && hasAdminKey(role) ? C.subtle.encrypt({ name: 'AES-GCM', iv: aiv }, r[1], adminKey) : null
+        adminKey && hasAdminKey(role, perms) ? C.subtle.encrypt({ name: 'AES-GCM', iv: aiv }, r[1], adminKey) : null
       ]).then(function (w) {
         var u = { id: r[0], name: displayName || username.trim(), role: role, salt: toB64(salt), iv: toB64(iv), wk: toB64(new Uint8Array(w[0])) };
+        if (role === 'custom') u.perms = (perms || []).slice();
         if (w[1]) { u.aiv = toB64(aiv); u.ak = toB64(new Uint8Array(w[1])); }
         return u;
       });
@@ -74,7 +76,7 @@
 
   // Buka kunci admin milik akun yang sudah login (tanpa perlu username). Gagal => Error
   function unlockAdmin(u, password) {
-    if (!u || !u.ak || !hasAdminKey(u.role)) return Promise.reject(new Error('Akses belum diatur'));
+    if (!u || !u.ak || !hasAdminKey(u.role, u.perms)) return Promise.reject(new Error('Akses belum diatur'));
     return kek(password, fromB64(u.salt)).then(function (k) {
       return C.subtle.decrypt({ name: 'AES-GCM', iv: fromB64(u.aiv) }, k, fromB64(u.ak)).then(function (ak) { return new Uint8Array(ak); });
     }).catch(function () { throw new Error('Password salah'); });
@@ -87,11 +89,11 @@
       if (!u) throw new Error('Username atau password salah');
       return kek(password, fromB64(u.salt)).then(function (k) {
         return C.subtle.decrypt({ name: 'AES-GCM', iv: fromB64(u.iv) }, k, fromB64(u.wk)).then(function (raw) {
-          if (!u.ak || !hasAdminKey(u.role)) return [raw, null];
+          if (!u.ak || !hasAdminKey(u.role, u.perms)) return [raw, null];
           return C.subtle.decrypt({ name: 'AES-GCM', iv: fromB64(u.aiv) }, k, fromB64(u.ak)).then(function (ak) { return [raw, ak]; }, function () { return [raw, null]; });
         });
       }).then(function (r) {
-        return { user: { id: u.id, name: u.name, role: u.role }, key: new Uint8Array(r[0]), adminKey: r[1] ? new Uint8Array(r[1]) : null };
+        return { user: { id: u.id, name: u.name, role: u.role, perms: u.perms || null }, key: new Uint8Array(r[0]), adminKey: r[1] ? new Uint8Array(r[1]) : null };
       }, function () { throw new Error('Username atau password salah'); });
     });
   }
