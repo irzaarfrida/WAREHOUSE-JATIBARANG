@@ -398,6 +398,7 @@
         if (!info[m]) info[m] = { d: a.d, u: a.u };
       });
       S.idx.mats.forEach(function (o, m0) {
+        if (o.oaOnly) return; // material yang hanya ada di ME2M tidak ikut dihitung
         var m = nk(m0);
         var s = stock[m] || (stock[m] = {});
         [P.home, P.p2, P.p3].forEach(function (pl) { if (o.st && o.st[pl]) s[pl] = (s[pl] || 0) + o.st[pl]; });

@@ -231,6 +231,7 @@
         P.rows.forEach(function (r) {
           if (!keepStockRow(r, homePlants)) return;
           var o = mat(r[1]), isNew = o.m === r[1];
+          o.sap = true; // material dari ZMB52
           // deskripsi mengikuti MB52 (utamakan plant home & KIMAP baru)
           if (!o.d || (isNew && homePlants.indexOf(pl) >= 0) || (isNew && o.dOld)) { o.d = r[2] || o.d; o.u = r[6] || o.u; o.dOld = !isNew; }
           o.st[pl] = (o.st[pl] || 0) + r[5];
@@ -317,6 +318,7 @@
       Object.keys(ds.mb51.agg).forEach(function (m) {
         var a = ds.mb51.agg[m];
         var o = mat(m);
+        o.sap = true; // material dari ZMB51
         if (!o.d) { o.d = a.d; o.u = a.u; }
         if (!o._useMerged && o.m === m && !Object.keys(o.use).length) { o.use = a.p; return; }
         // gabung pemakaian KIMAP lama + baru (salin agar data asli tidak berubah)
@@ -401,7 +403,10 @@
       o.map = mq > 0 ? mv / mq : null;
       o.homeStock = o.fs[settings.fields.indexOf(home)] || 0;
       o.zoneStock = o.fs.reduce(function (a, b, i) { var f = settings.fields[i]; return a + (f === home || !f.main ? 0 : (b || 0)); }, 0);
-      list.push(o);
+      // Daftar material (Cari Material, dashboard) hanya dari ZMB52 & ZMB51; ME2M / kontrak hanya melengkapi harga & OA.
+      // Material yang hanya ada di kontrak tetap disimpan untuk halaman Kontrak, tapi tidak tampil di daftar.
+      o.oaOnly = !o.sap && !!(ds.stock || ds.mb51);
+      if (!o.oaOnly) list.push(o);
     });
 
     // cari dengan KIMAP lama pun ketemu material (kode baru)
