@@ -13,10 +13,12 @@ window.MW_USERS = [
  {
   "id": "af31a3d0984923ca2f8ec6326ab44c8d64aa1320a1557c9442bd18163a7ebe86",
   "name": "demarseska",
-  "role": "lihat",
-  "salt": "2AcNz6+SSvMR9zKDqL8YWA==",
-  "iv": "/8TPu3T46Q8YthE+",
-  "wk": "nI+dFJepBjcfwrEkSIbtLs96QrsZX/Wr9phpuESE7LtWWDCxMLgOM1rwNjNIZIek"
+  "role": "coowner",
+  "salt": "eBB+ElHbdm3bpQF0Y6IbpA==",
+  "iv": "ZaUqGQ2b48r+wjG7",
+  "wk": "VNNOSPs6dp1zyd+zpw945iGUyqcHVAmCl2YQuoLzzjEhP9dIjB371X4FvvPM9/MY",
+  "aiv": "L4ANYIC2nECUNLTz",
+  "ak": "JYAmFhNhIxaW6aV+WT3jp4NPtzCAtNgB7ZRdbX8VHQNDMyqeJGw9pCn371h0taYS"
  },
  {
   "id": "1d7369754fad60145a92780b81754891c6cef8f45a1efd08fc846096cb2caf33",
