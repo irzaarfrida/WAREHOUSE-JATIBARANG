@@ -1,3 +1,0 @@
-/* Data SAP terenkripsi — stock-2026-12-16-mxprevvd */
-window.MW_SNAP = window.MW_SNAP || {};
-window.MW_SNAP["stock-2026-12-16-mxprevvd"] = "MWK1.ud8zQXCcPHkl4sJ5WKs1b7PrsveM7HKo4Gn1rggg/GJk/6c3u4j5xmMVtsl0uyrwq8nHqL8k4KsnRqqbiqT99I1ts59ahTaTKz0fs+Hmjwmql1jGdPjWHVIIRKyzZLbbZoG1mMcHSjmwSzZOCGUcTyVCBR/OticDC95IfCP6bp66lbZtSVtmS1eQ8vel71j+ZnZeYLjzHZ9YWSHIw6S32TtzhIQ12jgjZFLoQUMDrjxH2ziH3L/cG/V7VeX9D9pNMbgoa663AA5Utv4fhj4sA1qSQ7S7E9hk9cgo6NyJ4I06XsDhALiBBBdKzJrEVSqzgvtR6n0U/4UcVeK8VlUs0MlYiJJ3nZnwCp98RhDgdFwbVCU+4VOtepWjgw6ym5vSBMy87YL8oOzX5QiZ";
