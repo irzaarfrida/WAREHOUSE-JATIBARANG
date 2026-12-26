@@ -458,12 +458,14 @@
 
   // ---------- RKM (Rencana Kebutuhan Material) per quartal — upload 1x setahun ----------
   // Kolom: Kode Material, Tahun, RKM Q1..Q4 (atau Total RKM), Unit Kerja Pengusul. 1 baris = 1 usulan; boleh >1 baris per material.
-  function rkmCols(row) {
-    var h = (row || []).map(normHead);
+  // judul kolom boleh 2 baris (mis. baris 1 "Rencana Pemakaian (Qty)" digabung, baris 2 "Q1 Q2 Q3 Q4")
+  function rkmCols(row, next) {
+    var h = (row || []).map(normHead), h2 = (next || []).map(normHead);
     var f = function (re) { for (var j = 0; j < h.length; j++) if (re.test(h[j])) return j; return -1; };
+    var f2 = function (re) { var j = f(re); if (j >= 0) return j; for (var k = 0; k < h2.length; k++) if (re.test(h2[k])) return k; return -1; };
     var q = [1, 2, 3, 4].map(function (n) {
       var rom = ['i', 'ii', 'iii', 'iv'][n - 1];
-      return f(new RegExp('^(rkm\\s*)?(q|quartal|kuartal|tw|triwulan)\\s*(' + n + '|' + rom + ')(\\s*\\(.*\\))?$'));
+      return f2(new RegExp('^(rkm\\s*)?(q|quartal|kuartal|tw|triwulan)\\s*(' + n + '|' + rom + ')(\\s*\\(.*\\))?$'));
     });
     var c = {
       m: f(/^(kode material|material|kimap|kode kimap|material number)$/), d: f(/^(deskripsi|material description|short text|deskripsi material|nama material)$/),
@@ -474,7 +476,7 @@
       sumur: f(/^(sumur ?\/ ?pekerjaan|sumur \/ pekerjaan \(abi\)|sumur|nama sumur|well|lokasi sumur|pekerjaan|nama pekerjaan|pekerjaan sumur|alokasi|alokasi sumur|proyek|project|nama proyek|nama project)$/)
     };
     var hasQ = q.some(function (x) { return x >= 0; });
-    var looksRkm = hasQ || h.some(function (x) { return /rkm|rencana kebutuhan/.test(x); });
+    var looksRkm = hasQ || h.some(function (x) { return /rkm|rencana kebutuhan|rencana pemakaian/.test(x); });
     return c.m >= 0 && (hasQ || c.total >= 0) && looksRkm ? c : null;
   }
   function rkmJenis(v, def) {
@@ -509,7 +511,7 @@
     for (var ki = 0; ki < wb0.SheetNames.length; ki++) {
       var kr0 = sheetRows(XLSX, wb0.Sheets[wb0.SheetNames[ki]]);
       for (var kh = 0; kh < kr0.length; kh++) {
-        var kc = rkmCols(kr0[kh]);
+        var kc = rkmCols(kr0[kh], kr0[kh + 1]);
         if (!kc) continue;
         rkFound = true;
         var shn = wb0.SheetNames[ki], wbk = XLSX.read(data, { type: 'array', sheets: [shn], dense: true });
