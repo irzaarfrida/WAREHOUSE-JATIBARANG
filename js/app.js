@@ -52,7 +52,7 @@
   };
 
   // Repo GitHub tempat data website disimpan (bisa diganti di Pengaturan)
-  var APP_VERSION = '20261226g'; // samakan dengan ?v= di index.html setiap rilis
+  var APP_VERSION = '20261226h'; // samakan dengan ?v= di index.html setiap rilis
   window.APP_VERSION = APP_VERSION;
   var DEFAULT_REPO = 'irzaarfrida/WAREHOUSE-JATIBARANG';
   var GH_BRANCH = 'main';
@@ -2862,6 +2862,26 @@
       'window.MW_ADMIN = ' + JSON.stringify({ tok: tokEnc || null, by: S.user.name, at: new Date().toISOString() }) + ';\n';
   }
   // pw diisi saat pertama kali (membuat kunci admin untuk Owner Utama); null = pakai kunci admin yang sudah ada
+  // Kunci admin Owner Utama belum terbuka di sesi ini (mis. login lama / token belum dibagikan):
+  // minta password Owner sekali, lalu buka kunci yang sudah ada atau bagikan token sekarang.
+  async function ensureAdminKey() {
+    if (S.adminKey) return true;
+    if (!isMainOwner()) { toast('Hanya Owner Utama yang dapat mengatur akses ini', true); return false; }
+    var me = (S.users || []).filter(function (x) { return x.id === S.user.id; })[0];
+    if (me && me.ak) {
+      var pw = await askPassword(); if (!pw) return false;
+      try {
+        S.adminKey = await Vault.unlockAdmin(me, pw);
+        var sess = sessionGet(); if (sess) { sess.ak = Vault.toB64(S.adminKey); sessionSet(sess, !!localStorage.getItem('mwj:session')); }
+        await unlockShared(); toast('Kunci akses Owner aktif'); return true;
+      } catch (e) { toast('Password salah', true); return false; }
+    }
+    var tok = Store.load('ghToken');
+    if (!tok) { toast('Hubungkan GitHub dulu: Pengaturan → Koneksi GitHub → tempel token → Simpan & Tes, lalu ulangi', true); return false; }
+    var pw2 = await askPassword(); if (!pw2) return false;
+    await shareToken(pw2, tok);
+    return !!S.adminKey;
+  }
   async function shareToken(pw, token) {
     if (!isMainOwner() || !token) return;
     loading('Mengunci token untuk Co-Owner…');
@@ -2901,7 +2921,7 @@
       return;
     }
     if (Vault.hasAdminKey(role, perms)) {
-      if (!S.adminKey) { toast('Bagikan token dulu: Koneksi GitHub → isi password Anda → Bagikan ke Co-Owner', true); return; }
+      if (!S.adminKey && !(await ensureAdminKey())) return;
       if (pw && !(await adminKeyFresh())) { toast(STALE_AK, true); return; }
       if (!pw || pw.length < 6) { toast('Isi password ' + u.name + ' (min. 6 karakter) untuk mengaktifkan akses ' + roleLabel(role), true); return; }
     }
@@ -3626,6 +3646,7 @@
         if (!isMainOwner()) return;
         var nu = $('#nuName').value.trim(), np = $('#nuPw').value, nr = $('#nuRole').value, nperm = nr === 'custom' ? readPerms($('#nuPerms'), 'data-nperm') : null;
         if (nu.length < 3 || np.length < 6) { toast('Username min. 3 karakter, password min. 6 karakter', true); return; }
+        if (Vault.hasAdminKey(nr, nperm) && !S.adminKey) { ensureAdminKey().then(function (ok) { if (ok) a.click(); }); return; }
         loading('Menambah pengguna…');
         Vault.hashUser(nu).then(function (h) {
           if (S.users.some(function (x) { return x.id === h; })) throw new Error('Username sudah ada');
