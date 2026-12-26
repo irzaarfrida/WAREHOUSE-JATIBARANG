@@ -9,7 +9,164 @@
     function q0(v) { v = +v || 0; return Math.abs(v) < 10 && v % 1 ? nf1.format(v) : nf0.format(v); }
     function rp(v) { v = +v || 0; var a = Math.abs(v); return 'Rp ' + (a >= 1e9 ? nf1.format(v / 1e9) + ' M' : a >= 1e6 ? nf1.format(v / 1e6) + ' jt' : nf0.format(v)); }
     var TKEY = 'rkm-thr';
-    var ui = { y: null, jenis: '', uk: '', sumur: '', st: '', cat: '', q: '', limit: 100, open: {}, thr: 50 };
+    var ui = { y: null, jenis: '', uk: '', sumur: '', st: '', cat: '', q: '', limit: 100, open: {}, wOpen: {}, thr: 50 };
+    // ---------- jadwal spud / target pekerjaan ABI (disimpan terenkripsi: data/rkm-jadwal.js) ----------
+    var J = { w: {}, sent: {}, base: {} }, jLoaded = false, jLoading = null;
+    var ST_W = { rencana: 'Rencana', spud: 'Sedang berjalan', selesai: 'Selesai', batal: 'Batal' };
+    function loadJ(force) {
+      if (jLoaded && !force) return Promise.resolve(J);
+      if (jLoading && !force) return jLoading;
+      jLoading = Promise.resolve(ctx.loadJadwal()).then(function (d) { J = Object.assign({ w: {}, sent: {}, base: {} }, d || {}); jLoaded = true; jLoading = null; return J; }).catch(function () { jLoading = null; jLoaded = true; return J; });
+      return jLoading;
+    }
+    function today() { var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+    function daysTo(ds) { if (!ds) return null; return Math.round((Date.parse(ds + 'T00:00:00') - Date.parse(today() + 'T00:00:00')) / 864e5); }
+    function fmtD(ds) { if (!ds) return '—'; var p = ds.split('-'); return +p[2] + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'][+p[1] - 1] + ' ' + p[0]; }
+    function hLabel(ds) { var n = daysTo(ds); if (n == null) return ''; return n > 0 ? 'H-' + n : n === 0 ? 'hari ini' : 'lewat ' + (-n) + ' hari'; }
+    function jadwalTxt(name) { var w = J.w[name || ''] || {}; return w.spud ? fmtD(w.spud) + ' (' + hLabel(w.spud) + ')' + (w.status && w.status !== 'rencana' ? ' · ' + ST_W[w.status] : '') : '<span class="muted">jadwal belum diisi</span>'; }
+    function saveWell(name, field, value, tipe, view) {
+      if (!ctx.canEditSpud()) { ctx.toast('Hanya Owner / Co-Owner / akun dengan akses Edit jadwal spud', true); return; }
+      ctx.saveJadwal(function (c) {
+        c = Object.assign({ w: {}, sent: {}, base: {} }, c || {});
+        var w = Object.assign({}, c.w[name] || {}); w[field] = value; w.tipe = tipe || w.tipe; w.by = ctx.user(); w.at = new Date().toISOString();
+        c.w[name] = w; return c;
+      }, 'Jadwal ABI ' + name + ': ' + field + ' = ' + (value || '-')).then(function (d) { J = Object.assign({ w: {}, sent: {}, base: {} }, d || {}); ctx.toast('Jadwal ' + name + ' disimpan'); render(view); })
+        .catch(function (e) { ctx.toast('Gagal menyimpan jadwal: ' + e.message, true); });
+    }
+    // sumur / proyek ABI + ketersediaan material berurutan menurut tanggal (stok dialokasikan dulu ke yang paling awal)
+    function wellsOf(R, tipe) {
+      var W = {};
+      Object.keys(R.byM).forEach(function (m) {
+        var r = R.byM[m];
+        (r.rkmAlloc || []).forEach(function (a) {
+          if (tipe && a.tipe !== tipe) return;
+          var k = a.sumur || '(sumur belum diisi)', w = W[k] || (W[k] = { name: k, tipe: a.tipe, items: {}, uk: {} });
+          var it = w.items[m] || (w.items[m] = { m: m, r: r, qty: 0 }); it.qty += a.qty || 0;
+          if (a.uk) w.uk[a.uk] = 1;
+        });
+      });
+      var list = Object.keys(W).map(function (k) { var w = W[k]; w.j = J.w[k] || {}; w.items = Object.keys(w.items).map(function (m) { return w.items[m]; }); return w; });
+      var act = function (w) { return w.j.status !== 'selesai' && w.j.status !== 'batal'; };
+      list.sort(function (a, b) { return (act(b) ? 1 : 0) - (act(a) ? 1 : 0) || (a.j.spud || '9999').localeCompare(b.j.spud || '9999') || a.name.localeCompare(b.name); });
+      var poolS = {}, poolP = {};
+      list.forEach(function (w) {
+        var siap = 0, po = 0, kur = 0, val = 0;
+        w.items.forEach(function (it) {
+          var m = it.m, r = it.r;
+          if (poolS[m] == null) { poolS[m] = Math.max(0, r.avail || 0); poolP[m] = Math.max(0, r.poOut || 0); }
+          val += it.qty * (r.price || 0);
+          if (!act(w)) { it.st = 'tutup'; return; }
+          var a1 = Math.min(it.qty, poolS[m]); poolS[m] -= a1;
+          var a2 = Math.min(it.qty - a1, poolP[m]); poolP[m] -= a2;
+          it.fromS = a1; it.fromP = a2; it.short = Math.max(0, Math.ceil(it.qty - a1 - a2));
+          it.st = it.short > 0 ? 'kurang' : a2 > 0 ? 'po' : 'siap';
+          if (it.st === 'siap') siap++; else if (it.st === 'po') po++; else kur++;
+        });
+        w.siap = siap; w.po = po; w.kurang = kur; w.val = val; w.active = act(w);
+      });
+      return list;
+    }
+    function wellsHtml(R, tipe) {
+      var ws = wellsOf(R, tipe), can = ctx.canEditSpud(), isSub = tipe === 'SUB', u = function (it) { return esc(it.r.u || ''); };
+      if (!ws.length) return '<div class="card card-pad muted" style="margin-bottom:14px">Belum ada alokasi ' + JN[tipe] + ' di RKM ' + ui.y + '. Isi kolom <b>Jenis RKM</b> = ' + (isSub ? 'ABI Subsurface' : 'ABI Surface') + ' dan <b>Sumur / Proyek</b> di file RKM.</div>';
+      var IT = { siap: ['siap', 'ok'], po: ['tunggu PO', 'warn'], kurang: ['kurang', 'bad'], tutup: ['—', 'muted'] };
+      var rows = ws.map(function (w) {
+        var n = daysTo(w.j.spud), hot = w.active && n != null && n <= 30 && n >= 0, open = !!ui.wOpen[w.name], nm = esc(w.name);
+        var kerjaOpts = isSub ? ['', 'Drilling', 'Workover'] : ['', 'Proyek'];
+        var kerja = can ? '<select class="select sm" data-rkmw="kerja" data-rkmw-name="' + nm + '" data-rkmw-tipe="' + tipe + '">' + kerjaOpts.map(function (o) { return opt(o, o || '—', w.j.kerja || ''); }).join('') + '</select>' : esc(w.j.kerja || '—');
+        var tgl = can ? '<input class="input sm" type="date" data-rkmw="spud" data-rkmw-name="' + nm + '" data-rkmw-tipe="' + tipe + '" value="' + esc(w.j.spud || '') + '">' : fmtD(w.j.spud);
+        var st = can ? '<select class="select sm" data-rkmw="status" data-rkmw-name="' + nm + '" data-rkmw-tipe="' + tipe + '">' + Object.keys(ST_W).map(function (k) { return opt(k, ST_W[k], w.j.status || 'rencana'); }).join('') + '</select>' : ST_W[w.j.status || 'rencana'];
+        var sum = w.active ? '<span class="rkm-st ok">✔ ' + w.siap + ' siap</span> ' + (w.po ? '<span class="rkm-st warn">' + w.po + ' tunggu PO</span> ' : '') + (w.kurang ? '<span class="rkm-st bad">' + w.kurang + ' kurang</span>' : '') : '<span class="rkm-st muted">' + ST_W[w.j.status] + '</span>';
+        var det = '';
+        if (open) {
+          det = '<tr class="rkm-detail"><td colspan="7"><table class="grid"><thead><tr><th>Material</th><th class="num">Alokasi</th><th class="num">Dari stok</th><th class="num">Dari PO</th><th class="num">Kurang</th><th>Status</th><th class="right">Aksi</th></tr></thead><tbody>' +
+            w.items.map(function (it) {
+              var s2 = IT[it.st] || IT.tutup;
+              return '<tr><td><div class="rkm-mat">' + esc(it.r.d || it.m) + '</div><div class="small muted mono">' + esc(it.m) + '</div></td><td class="num">' + q0(it.qty) + ' ' + u(it) + '</td><td class="num">' + (it.fromS != null ? q0(it.fromS) : '—') + '</td><td class="num">' + (it.fromP != null ? q0(it.fromP) : '—') + '</td>' +
+                '<td class="num' + (it.short > 0 ? ' rkm-neg' : '') + '">' + (it.short ? q0(it.short) : '—') + '</td><td><span class="rkm-st ' + s2[1] + '">' + s2[0] + '</span></td>' +
+                '<td class="right" style="white-space:nowrap">' + (it.short > 0 && ctx.canOrder() ? '<button class="btn sm primary" data-rkm-ord="' + esc(it.m) + '" data-qty="' + it.short + '">+ Call Order</button> ' : '') + '<a class="btn sm" href="#/rop-cek/' + encodeURIComponent(it.m) + '">Analisis</a></td></tr>';
+            }).join('') + '</tbody></table><div class="small muted" style="margin-top:6px">Stok tersedia (aktual − reservasi MB25) dan PO outstanding dialokasikan berurutan ke ' + (isSub ? 'sumur' : 'proyek') + ' dengan tanggal paling awal. ' + (w.j.by ? 'Jadwal terakhir diubah ' + esc(w.j.by) + '.' : '') + '</div></td></tr>';
+        }
+        return '<tr class="click' + (open ? ' rkm-open' : '') + (hot ? ' rkm-hot' : '') + '" data-rkmw-open="' + nm + '"><td><b>' + nm + '</b><div class="small muted">' + esc(Object.keys(w.uk).join(', ') || '—') + ' · ' + w.items.length + ' material</div></td><td>' + kerja + '</td><td>' + tgl + '</td>' +
+          '<td>' + (w.j.spud ? '<span class="' + (hot ? 'rkm-h hot' : 'rkm-h') + '">' + hLabel(w.j.spud) + '</span>' : '<span class="muted small">—</span>') + '</td><td>' + st + '</td><td>' + sum + '</td><td class="num">' + rp(w.val) + '</td></tr>' + det;
+      }).join('');
+      return '<div class="card" style="margin-bottom:14px"><div class="card-pad" style="padding-bottom:0"><h4 class="section-title" style="margin:0">' + (isSub ? 'Jadwal sumur — drilling &amp; workover' : 'Jadwal proyek surface') + '</h4>' +
+        '<div class="small muted" style="margin:4px 0 8px">' + (can ? 'Tanggal ' + (isSub ? 'estimasi spud' : 'target pekerjaan') + ', jenis pekerjaan &amp; status bisa diubah langsung (tersimpan untuk semua pengguna). ' : '') + 'Notifikasi Telegram ke penerima topik <b>RKM / Spud</b>: H-30 sebelum ' + (isSub ? 'spud' : 'target') + ' dan saat material teralokasi keluar di ZMB51. Klik baris untuk rincian material.</div></div>' +
+        '<div class="table-wrap"><table class="grid rkm-wells"><thead><tr><th>' + (isSub ? 'Sumur' : 'Proyek') + '</th><th>Pekerjaan</th><th>' + (isSub ? 'Est. spud' : 'Target') + '</th><th>Hitung mundur</th><th>Status</th><th>Ketersediaan material</th><th class="num">Nilai</th></tr></thead><tbody>' + rows + '</tbody></table></div></div>';
+    }
+
+    // ---------- notifikasi Telegram (dijalankan saat website dibuka, oleh akun yang bisa menyimpan) ----------
+    var lastNotify = 0, notifying = false;
+    async function notify() {
+      if (notifying || !ctx.canWrite() || !S.ds || !S.ds.rkm || Date.now() - lastNotify < 10 * 60e3) return null;
+      notifying = true; lastNotify = Date.now();
+      try {
+        if (!(await ctx.tg().ready('rkm'))) return null;
+        var R0 = ctx.rop().build(); if (!R0) return null;
+        var cutY = +R0.cut.slice(0, 4), ys = years().filter(function (y) { return y >= cutY && y <= cutY + 1; });
+        if (!ys.length) return null;
+        await loadJ(true);
+        // gabungkan sumur/proyek dari RKM tahun berjalan & tahun depan
+        var W = {};
+        ys.forEach(function (y) { var R = ctx.rop().buildYear(y); if (!R) return; wellsOf(R, '').forEach(function (w) { if (!W[w.name] || (W[w.name].items.length < w.items.length)) W[w.name] = w; }); });
+        var spudDue = [], used = [], newBase = {}, home = R0.P.home, site = location.origin + location.pathname;
+        Object.keys(W).forEach(function (k) {
+          var w = W[k], n = daysTo(w.j.spud);
+          if (w.active && n != null && n >= 0 && n <= 30 && !J.sent['spud|' + k + '|' + w.j.spud]) spudDue.push(w);
+        });
+        // material teralokasi yang keluar (ZMB51) sejak pengecekan sebelumnya
+        var byM = {};
+        Object.keys(W).forEach(function (k) { var w = W[k]; if (!w.active) return; w.items.forEach(function (it) { (byM[it.m] = byM[it.m] || { r: it.r, wells: [] }).wells.push({ w: w, qty: it.qty }); }); });
+        Object.keys(byM).forEach(function (m) {
+          var ser = ctx.rop().series(m) || {}, ds = Object.keys(ser).filter(function (d) { return ser[d] > 0; }).sort(), last = ds[ds.length - 1] || '0';
+          var base = J.base[m];
+          if (base == null) { newBase[m] = last; return; }
+          if (last > base) {
+            var q = 0, first = null; ds.forEach(function (d) { if (d > base) { q += ser[d]; if (!first) first = d; } });
+            if (q > 0) used.push({ m: m, r: byM[m].r, wells: byM[m].wells, q: q, from: first, to: last });
+            newBase[m] = last;
+          }
+        });
+        if (!spudDue.length && !used.length && !Object.keys(newBase).length) return { sent: 0 };
+        // kunci di repo dulu (supaya 2 orang yang membuka web bersamaan tidak mengirim dobel)
+        var sendSpud = [], sendUsed = [];
+        var saved = await ctx.saveJadwal(function (c) {
+          c = Object.assign({ w: {}, sent: {}, base: {} }, c || {});
+          sendSpud = spudDue.filter(function (w) { return !c.sent['spud|' + w.name + '|' + w.j.spud]; });
+          sendSpud.forEach(function (w) { c.sent['spud|' + w.name + '|' + w.j.spud] = new Date().toISOString(); });
+          sendUsed = used.filter(function (x) { return c.base[x.m] == null || c.base[x.m] < x.to; });
+          Object.keys(newBase).forEach(function (m) { if (c.base[m] == null || c.base[m] < newBase[m]) c.base[m] = newBase[m]; });
+          return c;
+        }, 'Notifikasi RKM: ' + spudDue.length + ' jadwal, ' + used.length + ' material keluar (' + ctx.user() + ')');
+        J = Object.assign({ w: {}, sent: {}, base: {} }, saved || {});
+        var texts = [];
+        sendSpud.forEach(function (w) {
+          var isSub = w.tipe !== 'SUR', n = daysTo(w.j.spud);
+          var head = (isSub ? '🛢 <b>H-' + n + ' SPUD ' + esc((w.j.kerja || 'sumur').toUpperCase()) + '</b> — ' : '🏗 <b>H-' + n + ' TARGET PROYEK</b> — ') + '<b>' + esc(w.name) + '</b>\n' +
+            (isSub ? 'Est. spud: ' : 'Target: ') + fmtD(w.j.spud) + ' · Warehouse ' + home + '\nMaterial teralokasi: ' + w.items.length + ' item — ✅ siap ' + w.siap + (w.po ? ' · 🟡 tunggu PO ' + w.po : '') + (w.kurang ? ' · 🔴 kurang ' + w.kurang : '') + '\n';
+          var lines = w.items.map(function (it, i) {
+            return (i + 1) + '. <b>' + esc(it.m) + '</b> ' + esc(String(it.r.d || '').slice(0, 44)) + '\n    alokasi ' + q0(it.qty) + ' ' + esc(it.r.u || '') + ' · stok ' + q0(it.fromS || 0) + (it.fromP ? ' · PO ' + q0(it.fromP) : '') + (it.short ? ' · <b>kurang ' + q0(it.short) + '</b>' : ' ✅');
+          });
+          var msg = head; lines.forEach(function (l) { if ((msg + '\n' + l).length > 3800) { texts.push(msg); msg = '<i>(lanjutan ' + esc(w.name) + ')</i>'; } msg += '\n' + l; });
+          texts.push(msg + '\n\n🔗 <a href="' + site + '#/rkm">Buka Monitoring RKM</a>');
+        });
+        if (sendUsed.length) {
+          var msg2 = '📦 <b>Material teralokasi ABI keluar</b> — Warehouse ' + home + '\n<i>ZMB51 tidak mencatat tujuan sumur — mohon dicek apakah dipakai untuk sumur/proyek berikut.</i>\n';
+          sendUsed.forEach(function (x, i) {
+            var l = '\n' + (i + 1) + '. <b>' + esc(x.m) + '</b> ' + esc(String(x.r.d || '').slice(0, 44)) + '\n    keluar ' + q0(x.q) + ' ' + esc(x.r.u || '') + ' (' + fmtD(x.from) + (x.to !== x.from ? ' – ' + fmtD(x.to) : '') + ')\n    teralokasi: ' +
+              x.wells.map(function (o) { return esc(o.w.name) + ' ' + q0(o.qty) + (o.w.j.spud ? ' (' + fmtD(o.w.j.spud) + ')' : ''); }).join(', ');
+            if ((msg2 + l).length > 3800) { texts.push(msg2); msg2 = '<i>(lanjutan)</i>'; }
+            msg2 += l;
+          });
+          texts.push(msg2 + '\n\n🔗 <a href="' + site + '#/rkm">Buka Monitoring RKM</a>');
+        }
+        if (!texts.length) return { sent: 0 };
+        var res = await ctx.tg().sendTopic(texts, 'rkm');
+        if (res && res.ok) ctx.toast('Telegram RKM: ' + (sendSpud.length ? sendSpud.length + ' jadwal' : '') + (sendSpud.length && sendUsed.length ? ', ' : '') + (sendUsed.length ? sendUsed.length + ' material keluar' : '') + ' dikirim ke ' + res.ok + ' penerima');
+        return { sent: texts.length };
+      } catch (e) { console.warn('rkm notify', e); return null; }
+      finally { notifying = false; }
+    }
     try { var t0 = +localStorage.getItem(TKEY); if (t0 > 0 && t0 <= 100) ui.thr = t0; } catch (e) {}
     var ST = {
       over: ['Melebihi RKM', 'bad', 1], lambat: ['Serapan lambat', 'warn', 2], nol: ['Belum diambil', 'muted', 3],
@@ -39,20 +196,25 @@
         } else st = 'tanpa';
         var sisa = Math.max(0, r.rkm - r.ytd), cover = (r.avail || 0) + (r.poOut || 0);
         var kurang = st === 'tanpa' ? 0 : Math.max(0, Math.ceil(sisa - Math.max(0, cover)));
-        var sumur = {}; (r.rkmAlloc || []).forEach(function (a) { if (a.sumur) sumur[a.sumur] = 1; });
+        var sumur = {}; (r.rkmAlloc || []).forEach(function (a) { sumur[a.sumur || '(sumur belum diisi)'] = 1; });
         out.push({ r: r, m: m, st: st, target: target, sisa: sisa, cover: cover, kurang: kurang, cat: r.sb ? (r.group || 'GENERAL') : 'GENERAL',
           price: r.price || 0, sumur: Object.keys(sumur), ix: (m + ' ' + (r.d || '')).toUpperCase() });
       });
       return { rows: out, qN: qN, cutY: cutY };
     }
-    function rkmOf(x) { return ui.jenis === 'ABO' ? x.r.rkmAbo || 0 : ui.jenis === 'ABI' ? x.r.rkmAbi || 0 : x.r.rkm || 0; }
+    var JN = { '': 'Semua', ABO: 'ABO (operasi)', SUB: 'ABI Subsurface (drilling / WO)', SUR: 'ABI Surface' };
+    function rkmOf(x) { return ui.jenis === 'ABO' ? x.r.rkmAbo || 0 : ui.jenis === 'SUB' ? x.r.rkmAbiSub || 0 : ui.jenis === 'SUR' ? x.r.rkmAbiSur || 0 : x.r.rkm || 0; }
+    function qOf(x) {
+      if (ui.jenis === 'ABO') return x.r.rkmQAbo;
+      if (ui.jenis === 'SUB' || ui.jenis === 'SUR') { var q = [0, 0, 0, 0]; (x.r.rkmAlloc || []).forEach(function (a) { if (a.tipe === ui.jenis) for (var i = 0; i < 4; i++) q[i] += a.q[i] || 0; }); return q; }
+      return x.r.rkmQ;
+    }
     function filtered(rows) {
       var q = ui.q.trim().toUpperCase().split(/\s+/).filter(Boolean);
       return rows.filter(function (x) {
-        if (ui.jenis === 'ABO' && !(x.r.rkmAbo > 0)) return false;
-        if (ui.jenis === 'ABI' && !(x.r.rkmAbi > 0)) return false;
+        if (ui.jenis && !(rkmOf(x) > 0)) return false;
         if (ui.uk && (x.r.rkmUk || []).indexOf(ui.uk) < 0) return false;
-        if (ui.sumur && x.sumur.indexOf(ui.sumur) < 0) return false;
+        if (ui.sumur && !(x.r.rkmAlloc || []).some(function (a) { return (a.sumur || '(sumur belum diisi)') === ui.sumur && (!ui.jenis || ui.jenis === 'ABO' || a.tipe === ui.jenis); })) return false;
         if (ui.st && x.st !== ui.st) return false;
         if (ui.cat && x.cat !== ui.cat) return false;
         if (q.length && !q.every(function (w) { return x.ix.indexOf(w) >= 0; })) return false;
@@ -64,10 +226,11 @@
     function opt(v, label, cur) { return '<option value="' + esc(v) + '"' + (String(cur) === String(v) ? ' selected' : '') + '>' + esc(label) + '</option>'; }
 
     function render(view) {
+      if (!jLoaded) { view.innerHTML = '<div class="card card-pad muted">Memuat jadwal…</div>'; loadJ().then(function () { if (ctx.route() === 'rkm') render(view); }); return; }
       var ys = years();
       if (!S.idx || !S.ds) { view.innerHTML = '<div class="card empty"><h3>Data belum ada</h3><p>Upload ZMB52, ZMB51 & RKM di menu <a href="#/data">Upload Database</a>.</div>'; return; }
       if (!ys.length) {
-        view.innerHTML = '<div class="card empty"><h3>Data RKM belum diupload</h3><p>Upload file RKM (kolom Kode Material, Tahun, RKM Q1–Q4, Unit Kerja Pengusul, <b>Jenis RKM (ABO / ABI)</b> dan <b>Sumur / Pekerjaan</b> untuk ABI) di menu <a href="#/data">Upload Database</a>. Template ada di kartu RKM.</p></div>';
+        view.innerHTML = '<div class="card empty"><h3>Data RKM belum diupload</h3><p>Upload file RKM (kolom Kode Material, Tahun, RKM Q1–Q4, Unit Kerja Pengusul, <b>Jenis RKM</b> (ABO / ABI Subsurface / ABI Surface) dan <b>Sumur / Proyek</b> untuk ABI) di menu <a href="#/data">Upload Database</a>. Template ada di kartu RKM.</p></div>';
         return;
       }
       var nowY = new Date().getFullYear();
@@ -87,11 +250,13 @@
       var pct = vR > 0 ? Math.round(vReal / vR * 100) : 0, pctT = vR > 0 ? Math.round(vT / vR * 100) : 0;
       var nK = list.filter(function (x) { return x.kurang > 0; }).length;
       function kpi(l, v, s, st) { return '<button class="kpi rkm-kpi' + (st && ui.st === st ? ' on' : '') + '"' + (st ? ' data-rkm-st="' + st + '"' : '') + '><div class="k">' + l + '</div><div class="v">' + v + '</div><div class="s">' + s + '</div></button>'; }
-      var html = '<div class="toolbar rkm-filter">' +
+      var nJ = { ABO: 0, SUB: 0, SUR: 0 }; all.forEach(function (x) { if (x.r.rkmAbo > 0) nJ.ABO++; if (x.r.rkmAbiSub > 0) nJ.SUB++; if (x.r.rkmAbiSur > 0) nJ.SUR++; });
+      var html = '<div class="rkm-tabs">' + Object.keys(JN).map(function (k) { return '<button class="rkm-tab' + (ui.jenis === k ? ' on' : '') + '" data-rkm-tab="' + k + '">' + JN[k] + (k ? ' <span class="n">' + nJ[k] + '</span>' : '') + '</button>'; }).join('') + '</div>' +
+        '<div class="toolbar rkm-filter">' +
         '<select class="select" data-rkm="y">' + ys.map(function (y) { return opt(y, 'RKM ' + y, ui.y); }).join('') + '</select>' +
-        '<select class="select" data-rkm="jenis">' + opt('', 'ABO + ABI', ui.jenis) + opt('ABO', 'RKM ABO (operasi)', ui.jenis) + opt('ABI', 'RKM ABI / Project', ui.jenis) + '</select>' +
+
         '<select class="select" data-rkm="uk">' + opt('', 'Semua unit kerja', ui.uk) + Object.keys(uks).sort().map(function (u) { return opt(u, u, ui.uk); }).join('') + '</select>' +
-        (hasAbi ? '<select class="select" data-rkm="sumur">' + opt('', 'Semua sumur (ABI)', ui.sumur) + Object.keys(sms).sort().map(function (u) { return opt(u, u, ui.sumur); }).join('') + '</select>' : '') +
+        (hasAbi && ui.jenis !== 'ABO' ? '<select class="select" data-rkm="sumur">' + opt('', ui.jenis === 'SUR' ? 'Semua proyek' : 'Semua sumur / proyek', ui.sumur) + Object.keys(sms).sort().map(function (u) { return opt(u, u, ui.sumur); }).join('') + '</select>' : '') +
         '<select class="select" data-rkm="cat">' + opt('', 'Semua kategori', ui.cat) + Object.keys(CAT).map(function (k) { return opt(k, CAT[k], ui.cat); }).join('') + '</select>' +
         '<select class="select" data-rkm="st">' + opt('', 'Semua status', ui.st) + Object.keys(ST).map(function (k) { return opt(k, ST[k][0], ui.st); }).join('') + '</select>' +
         '<input class="input" data-rkm="q" placeholder="Cari material / KIMAP" value="' + esc(ui.q) + '" style="flex:1;min-width:160px">' +
@@ -106,10 +271,11 @@
         kpi('Belum diambil', cnt.nol || 0, '0 keluar s.d. kini', 'nol') +
         kpi('<span style="color:var(--ro)">Keluar tanpa RKM</span>', cnt.tanpa || 0, 'di luar usulan', 'tanpa') +
         kpi('Stok + PO kurang', nK, 'untuk sisa RKM', '') + '</div>';
+      if (ui.jenis === 'SUB' || ui.jenis === 'SUR') html += wellsHtml(R, ui.jenis);
       html += chartHtml(inR, P.qN);
       html += tableHtml(list, P, R);
       html += ukHtml(inR);
-      if (hasAbi) html += sumurHtml(list.filter(function (x) { return x.r.rkmAbi > 0; }));
+      if (hasAbi && !ui.jenis) html += sumurHtml(list.filter(function (x) { return x.r.rkmAbi > 0; }));
       view.innerHTML = html;
       bind(view);
     }
@@ -117,7 +283,7 @@
     function chartHtml(rows, qN) {
       var rk = [0, 0, 0, 0], re = [0, 0, 0, 0];
       rows.forEach(function (x) {
-        var qs = ui.jenis === 'ABO' ? x.r.rkmQAbo : ui.jenis === 'ABI' ? x.r.rkmQAbi : x.r.rkmQ, sh = x.r.rkm > 0 ? rkmOf(x) / x.r.rkm : 0;
+        var qs = qOf(x), sh = x.r.rkm > 0 ? rkmOf(x) / x.r.rkm : 0;
         for (var i = 0; i < 4; i++) { rk[i] += (qs[i] || 0) * x.price; re[i] += (x.r.qReal[i] || 0) * sh * x.price; }
       });
       var mx = Math.max.apply(null, rk.concat(re).concat([1]));
@@ -140,8 +306,9 @@
 
     function abiBadge(x) {
       if (!(x.r.rkmAbi > 0)) return '';
-      var n = (x.r.rkmAlloc || []).length;
-      return '<button class="rkm-abi" data-rkm-abi="' + esc(x.m) + '" title="Lihat alokasi sumur">ABI' + (n ? ' · ' + n + ' sumur' : '') + '</button>';
+      var al = x.r.rkmAlloc || [], ns = al.filter(function (a) { return a.tipe !== 'SUR'; }).length, nf = al.length - ns;
+      return (ns ? '<button class="rkm-abi" data-rkm-abi="' + esc(x.m) + '" title="Lihat alokasi sumur">ABI Sub · ' + ns + ' sumur</button>' : '') +
+        (nf ? '<button class="rkm-abi sur" data-rkm-abi="' + esc(x.m) + '" title="Lihat alokasi proyek">ABI Surface · ' + nf + '</button>' : '');
     }
     function tableHtml(list, P, R) {
       var u = function (x) { return esc(x.r.u || ''); }, canOrd = !!ctx.addOrder && ctx.canOrder();
@@ -187,8 +354,8 @@
     function allocHtml(x) {
       var al = x.r.rkmAlloc || [], u = esc(x.r.u || '');
       if (!al.length) return '';
-      return '<h5 style="margin-top:12px">Alokasi RKM ABI / Project</h5><table class="grid"><thead><tr><th>Sumur / pekerjaan</th><th class="num">Qty</th><th>Q1 · Q2 · Q3 · Q4</th><th>Unit kerja</th></tr></thead><tbody>' +
-        al.map(function (a) { return '<tr><td><b>' + esc(a.sumur || '(sumur belum diisi)') + '</b></td><td class="num">' + q0(a.qty) + ' ' + u + '</td><td class="small">' + a.q.map(q0).join(' · ') + '</td><td class="small">' + esc(a.uk || '—') + '</td></tr>'; }).join('') + '</tbody></table>';
+      return '<h5 style="margin-top:12px">Alokasi RKM ABI</h5><table class="grid"><thead><tr><th>Sumur / proyek</th><th>Jadwal</th><th class="num">Qty</th><th>Q1 · Q2 · Q3 · Q4</th><th>Unit kerja</th></tr></thead><tbody>' +
+        al.map(function (a) { return '<tr><td><b>' + esc(a.sumur || '(sumur belum diisi)') + '</b> <span class="small muted">' + (a.tipe === 'SUR' ? 'Surface' : 'Subsurface') + '</span></td><td class="small">' + jadwalTxt(a.sumur) + '</td><td class="num">' + q0(a.qty) + ' ' + u + '</td><td class="small">' + a.q.map(q0).join(' · ') + '</td><td class="small">' + esc(a.uk || '—') + '</td></tr>'; }).join('') + '</tbody></table>';
     }
 
     function ukHtml(rows) {
@@ -231,8 +398,8 @@
       var R = ctx.rop().buildYear(ui.y), r = R && R.byM[m]; if (!r) return;
       var u = esc(r.u || ''), al = r.rkmAlloc || [];
       var d = document.createElement('div'); d.id = 'rkmPop'; d.className = 'rkm-pop';
-      d.innerHTML = '<div class="rkm-pop-h"><b>RKM ABI / Project ' + ui.y + '</b><button class="btn sm" data-act="rkm-pop-x" aria-label="Tutup">✕</button></div><div class="small muted" style="margin-bottom:6px">' + esc(r.d || m) + ' · total ABI ' + q0(r.rkmAbi) + ' ' + u + '</div>' +
-        (al.length ? '<table class="grid"><thead><tr><th>Sumur / pekerjaan</th><th class="num">Qty</th><th>Unit kerja</th></tr></thead><tbody>' + al.map(function (a) { return '<tr><td><b>' + esc(a.sumur || '(belum diisi)') + '</b><div class="small muted">Q: ' + a.q.map(q0).join(' · ') + '</div></td><td class="num">' + q0(a.qty) + ' ' + u + '</td><td class="small">' + esc(a.uk || '—') + '</td></tr>'; }).join('') + '</tbody></table>'
+      d.innerHTML = '<div class="rkm-pop-h"><b>Alokasi RKM ABI ' + ui.y + '</b><button class="btn sm" data-act="rkm-pop-x" aria-label="Tutup">✕</button></div><div class="small muted" style="margin-bottom:6px">' + esc(r.d || m) + ' · total ABI ' + q0(r.rkmAbi) + ' ' + u + '</div>' +
+        (al.length ? '<table class="grid"><thead><tr><th>Sumur / proyek</th><th class="num">Qty</th><th>Unit kerja</th></tr></thead><tbody>' + al.map(function (a) { return '<tr><td><b>' + esc(a.sumur || '(belum diisi)') + '</b> <span class="small muted">' + (a.tipe === 'SUR' ? 'Surface' : 'Subsurface') + '</span><div class="small muted">' + jadwalTxt(a.sumur) + ' · Q: ' + a.q.map(q0).join(' · ') + '</div></td><td class="num">' + q0(a.qty) + ' ' + u + '</td><td class="small">' + esc(a.uk || '—') + '</td></tr>'; }).join('') + '</tbody></table>'
           : '<div class="small muted">Belum ada sumur yang diisi di file RKM untuk material ini.</div>');
       document.body.appendChild(d);
       var b = btn.getBoundingClientRect(), w = Math.min(380, window.innerWidth - 16);
@@ -255,13 +422,13 @@
         list.forEach(function (x) {
           var r = x.r;
           ws.addRow([x.m, r.d, r.u, CAT[x.cat], (r.rkmUk || []).join(', '), r.rkmAbo, r.rkmAbi, r.rkm].concat(r.rkmQ, r.qReal, [r.ytd, r.rkm > 0 ? r.ytd / r.rkm : null, x.target, r.rkm - r.ytd, r.avail, r.poOut, x.kurang, x.price, r.rkm * x.price, ST[x.st][0],
-            (r.rkmAlloc || []).map(function (a) { return (a.sumur || '-') + ': ' + a.qty; }).join('; ')]));
+            (r.rkmAlloc || []).map(function (a) { return (a.sumur || '-') + (a.tipe === 'SUR' ? ' [Surface]' : ' [Subsurface]') + ': ' + a.qty + (J.w[a.sumur] && J.w[a.sumur].spud ? ' (jadwal ' + J.w[a.sumur].spud + ')' : ''); }).join('; ')]));
         });
         ws.getRow(1).font = { bold: true }; ws.views = [{ state: 'frozen', ySplit: 1 }]; ws.autoFilter = { from: 'A1', to: 'AA1' };
         ws.getColumn(18).numFmt = '0%'; [24, 25].forEach(function (c) { ws.getColumn(c).numFmt = '#,##0'; });
         var w2 = wb.addWorksheet('Alokasi ABI');
-        w2.columns = [{ header: 'Sumur / pekerjaan', width: 30 }, { header: 'KIMAP', width: 15 }, { header: 'Deskripsi', width: 42 }, { header: 'Qty', width: 10 }, { header: 'UoM', width: 7 }, { header: 'Q1', width: 8 }, { header: 'Q2', width: 8 }, { header: 'Q3', width: 8 }, { header: 'Q4', width: 8 }, { header: 'Unit kerja', width: 22 }];
-        list.forEach(function (x) { (x.r.rkmAlloc || []).forEach(function (a) { w2.addRow([a.sumur, x.m, x.r.d, a.qty, x.r.u].concat(a.q, [a.uk])); }); });
+        w2.columns = [{ header: 'Sumur / proyek', width: 30 }, { header: 'Jenis ABI', width: 12 }, { header: 'Pekerjaan', width: 11 }, { header: 'Est. spud / target', width: 16 }, { header: 'Status', width: 10 }, { header: 'KIMAP', width: 15 }, { header: 'Deskripsi', width: 42 }, { header: 'Qty', width: 10 }, { header: 'UoM', width: 7 }, { header: 'Q1', width: 8 }, { header: 'Q2', width: 8 }, { header: 'Q3', width: 8 }, { header: 'Q4', width: 8 }, { header: 'Unit kerja', width: 22 }];
+        list.forEach(function (x) { (x.r.rkmAlloc || []).forEach(function (a) { var jw = J.w[a.sumur] || {}; w2.addRow([a.sumur, a.tipe === 'SUR' ? 'Surface' : 'Subsurface', jw.kerja || '', jw.spud || '', ST_W[jw.status || 'rencana'], x.m, x.r.d, a.qty, x.r.u].concat(a.q, [a.uk])); }); });
         w2.getRow(1).font = { bold: true };
         return wb.xlsx.writeBuffer();
       }).then(function (buf) {
@@ -273,6 +440,9 @@
 
     var bound = false;
     function bind(view) {
+      view.querySelectorAll('[data-rkmw]').forEach(function (el) {
+        el.addEventListener('change', function () { saveWell(el.getAttribute('data-rkmw-name'), el.getAttribute('data-rkmw'), el.value, el.getAttribute('data-rkmw-tipe'), view); });
+      });
       view.querySelectorAll('[data-rkm]').forEach(function (el) {
         var k = el.getAttribute('data-rkm');
         el.addEventListener(k === 'q' ? 'input' : 'change', function () {
@@ -293,6 +463,10 @@
         if (!t.closest('#rkmPop')) hidePop();
         if (ctx.route() !== 'rkm') return;
         var v = document.getElementById('view'); if (!v) return;
+        var tb = t.closest('[data-rkm-tab]');
+        if (tb) { ui.jenis = tb.getAttribute('data-rkm-tab'); ui.sumur = ''; ui.limit = 100; render(v); return; }
+        var wo = t.closest('[data-rkmw-open]');
+        if (wo && !t.closest('input,select,button,a')) { var wn = wo.getAttribute('data-rkmw-open'); ui.wOpen[wn] = !ui.wOpen[wn]; render(v); return; }
         var ks = t.closest('[data-rkm-st]');
         if (ks) { var s = ks.getAttribute('data-rkm-st'); ui.st = ui.st === s ? '' : s; ui.limit = 100; render(v); return; }
         if (t.closest('[data-act="rkm-xlsx"]')) { exportXlsx(); return; }
@@ -305,6 +479,6 @@
         var tr = t.closest('tr[data-rkm-m]'); if (tr) { var m = tr.getAttribute('data-rkm-m'); ui.open[m] = !ui.open[m]; render(v); }
       });
     }
-    return { render: render };
+    return { render: render, notify: notify };
   };
 })(typeof window !== 'undefined' ? window : this);

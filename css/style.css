@@ -1208,3 +1208,13 @@ tr.ps-sub table.grid { margin: 2px 0 6px; font-size: 12.5px; }
 .rkm-pop { position: absolute; z-index: 80; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow-lg); padding: 10px 12px; }
 .rkm-pop-h { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
 .rkm-pop table { font-size: 12.5px; }
+.rkm-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; border-bottom: 1px solid var(--line); }
+.rkm-tab { font: inherit; background: none; border: 0; border-bottom: 2px solid transparent; padding: 8px 12px; cursor: pointer; color: var(--muted); font-weight: 600; }
+.rkm-tab.on { color: var(--brand); border-bottom-color: var(--brand); }
+.rkm-tab .n { font-size: 11px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 999px; padding: 0 6px; margin-left: 4px; color: var(--ink-2); }
+.rkm-abi.sur { background: #eef6ff; color: #1d4ed8; border-color: #bfdbfe; }
+.rkm-wells td { vertical-align: middle; }
+.rkm-wells .select.sm, .rkm-wells .input.sm { min-width: 110px; }
+.rkm-wells tr.rkm-hot > td { background: var(--warn-soft); }
+.rkm-h { font-size: 12px; font-weight: 700; color: var(--ink-2); }
+.rkm-h.hot { color: var(--warn); }

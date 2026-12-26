@@ -168,7 +168,7 @@
     var rkm = {};
     (rkmRows || []).forEach(function (x) {
       if (+x.year !== Y) return;
-      var a = rkm[x.m] || (rkm[x.m] = { total: 0, q: [0, 0, 0, 0], uk: [], ukQ: {}, abo: { total: 0, q: [0, 0, 0, 0] }, abi: { total: 0, q: [0, 0, 0, 0] }, alloc: [] });
+      var a = rkm[x.m] || (rkm[x.m] = { total: 0, q: [0, 0, 0, 0], uk: [], ukQ: {}, abo: { total: 0, q: [0, 0, 0, 0] }, abi: { total: 0, q: [0, 0, 0, 0] }, sub: 0, sur: 0, alloc: [] });
       var q = x.q && x.q.some(function (v) { return v > 0; }) ? x.q : [x.total / 4, x.total / 4, x.total / 4, x.total / 4];
       var jb = x.jenis === 'ABI' ? a.abi : a.abo;
       for (var i = 0; i < 4; i++) { a.q[i] += q[i] || 0; jb.q[i] += q[i] || 0; }
@@ -176,7 +176,7 @@
       if (x.uk && a.uk.indexOf(x.uk) < 0) a.uk.push(x.uk);
       var ukK = x.uk || '(tanpa unit kerja)'; a.ukQ[ukK] = (a.ukQ[ukK] || 0) + (x.total || 0);
       // RKM ABI / Project: alokasi ke pekerjaan sumur tertentu
-      if (x.jenis === 'ABI') a.alloc.push({ sumur: x.sumur || '', qty: x.total || 0, q: q.slice(), uk: x.uk || '' });
+      if (x.jenis === 'ABI') { var tp = x.abi === 'SUR' ? 'SUR' : 'SUB'; a[tp === 'SUR' ? 'sur' : 'sub'] += x.total || 0; a.alloc.push({ sumur: x.sumur || '', qty: x.total || 0, q: q.slice(), uk: x.uk || '', tipe: tp }); }
     });
     // 24 periode bergulir s.d. cut-off & 24 bulan statis (Jan Y-2 .. Des Y-1)
     var roll = [];
@@ -251,7 +251,7 @@
       var ytd = qReal.reduce(function (a, b) { return a + b; }, 0);
       r.rkm = rk ? rk.total : 0; r.rkmQ = rk ? rk.q : [0, 0, 0, 0]; r.rkmUk = rk ? rk.uk : [];
       r.rkmAbo = rk ? rk.abo.total : 0; r.rkmAbi = rk ? rk.abi.total : 0; r.rkmQAbo = rk ? rk.abo.q : [0, 0, 0, 0]; r.rkmQAbi = rk ? rk.abi.q : [0, 0, 0, 0];
-      r.rkmAlloc = rk ? rk.alloc : []; r.rkmUkQ = rk ? rk.ukQ : {};
+      r.rkmAlloc = rk ? rk.alloc : []; r.rkmUkQ = rk ? rk.ukQ : {}; r.rkmAbiSub = rk ? rk.sub : 0; r.rkmAbiSur = rk ? rk.sur : 0;
       r.rkmToQ = r.rkmQ.slice(0, qNow).reduce(function (a, b) { return a + b; }, 0);
       r.ytd = ytd; r.qReal = qReal; r.rkmSisa = r.rkm - ytd; r.rkmPct = r.rkm > 0 ? ytd / r.rkm : null;
       var isSB = !!sbAll[m];
@@ -738,7 +738,7 @@
       if (!R.hasRkm) return head + '<div class="muted small">Data RKM belum diupload — upload file RKM ' + Y + ' di menu <a href="#/data">Upload Database</a> (1x setahun).</div></div>';
       if (!(r.rkm > 0)) return head + '<div class="muted small">Material ini tidak ada di RKM ' + Y + '.' + (r.ytd > 0 ? ' Sudah keluar ' + q0(r.ytd) + ' ' + u + ' di ' + Y + ' tanpa RKM.' : '') + '</div></div>';
       var pct = r.rkmPct != null ? Math.round(r.rkmPct * 100) : 0;
-      var kv = [['RKM tahun ' + Y, q0(r.rkm) + ' ' + u], ['— RKM ABO (operasi)', q0(r.rkmAbo || 0) + ' ' + u], ['— RKM ABI / Project', q0(r.rkmAbi || 0) + ' ' + u + (r.rkmAlloc && r.rkmAlloc.length ? ' · ' + r.rkmAlloc.length + ' alokasi' : '')], ['RKM s.d. Q' + R.qNow + ' (quartal berjalan)', q0(r.rkmToQ) + ' ' + u], ['Sudah keluar ' + Y + ' (YTD)', q0(r.ytd) + ' ' + u],
+      var kv = [['RKM tahun ' + Y, q0(r.rkm) + ' ' + u], ['— RKM ABO (operasi)', q0(r.rkmAbo || 0) + ' ' + u], ['— RKM ABI Subsurface (drilling / WO)', q0(r.rkmAbiSub || 0) + ' ' + u], ['— RKM ABI Surface', q0(r.rkmAbiSur || 0) + ' ' + u + (r.rkmAlloc && r.rkmAlloc.length ? ' · ' + r.rkmAlloc.length + ' alokasi' : '')], ['RKM s.d. Q' + R.qNow + ' (quartal berjalan)', q0(r.rkmToQ) + ' ' + u], ['Sudah keluar ' + Y + ' (YTD)', q0(r.ytd) + ' ' + u],
         ['Sisa RKM belum diambil', q0(r.rkmSisa) + ' ' + u], ['Realisasi vs RKM', pct + '%'], ['Reservasi open', q0(r.res) + ' ' + u], ['Stok aktual W202', q0(r.stock) + ' ' + u],
         ['Unit kerja pengusul', esc(r.rkmUk.join(', ') || '—')]];
       var rows = [0, 1, 2, 3].map(function (i) {
@@ -755,8 +755,8 @@
     function abiHtml(r, Y) {
       if (!r.rkmAlloc || !r.rkmAlloc.length) return '';
       var u = esc(r.u || '');
-      return '<h4 class="section-title" style="margin-top:14px">Alokasi RKM ABI / Project ' + Y + '</h4><table class="grid"><thead><tr><th>Sumur / pekerjaan</th><th class="num">Qty</th><th>Per quartal (Q1–Q4)</th><th>Unit kerja</th></tr></thead><tbody>' +
-        r.rkmAlloc.map(function (a) { return '<tr><td><b>' + esc(a.sumur || '(sumur belum diisi)') + '</b></td><td class="num">' + q0(a.qty) + ' ' + u + '</td><td class="small">' + a.q.map(q0).join(' · ') + '</td><td class="small">' + esc(a.uk || '—') + '</td></tr>'; }).join('') + '</tbody></table>';
+      return '<h4 class="section-title" style="margin-top:14px">Alokasi RKM ABI ' + Y + '</h4><table class="grid"><thead><tr><th>Sumur / proyek</th><th class="num">Qty</th><th>Per quartal (Q1–Q4)</th><th>Unit kerja</th></tr></thead><tbody>' +
+        r.rkmAlloc.map(function (a) { return '<tr><td><b>' + esc(a.sumur || '(sumur belum diisi)') + '</b> <span class="small muted">' + (a.tipe === 'SUR' ? 'Surface' : 'Subsurface') + '</span></td><td class="num">' + q0(a.qty) + ' ' + u + '</td><td class="small">' + a.q.map(q0).join(' · ') + '</td><td class="small">' + esc(a.uk || '—') + '</td></tr>'; }).join('') + '</tbody></table>';
     }
     function panel(t, rows) { return '<div class="card card-pad"><h4 class="section-title">' + t + '</h4><table class="rop-kv">' + rows.map(function (x) { return '<tr><td>' + x[0] + '</td><td>' + x[1] + '</td></tr>'; }).join('') + '</table></div>'; }
     function chartCard(t, svg) { return '<div class="card card-pad"><h4 class="section-title">' + t + '</h4>' + svg + '</div>'; }

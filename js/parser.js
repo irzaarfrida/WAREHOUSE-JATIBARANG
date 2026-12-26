@@ -473,7 +473,7 @@
       u: f(/^(satuan|uom|unit|base unit of measure)$/), uk: f(/^(unit kerja pengusul|unit kerja|pengusul|fungsi|user)$/), q: q,
       // jenis anggaran: ABO (operasi) atau ABI / Project (investasi); sumur/pekerjaan tempat material ABI dialokasikan
       jenis: f(/^(jenis rkm|jenis rkm \(abo ?\/ ?abi\)|jenis anggaran|anggaran|kategori rkm|tipe rkm|jenis|abo ?\/ ?abi|abi ?\/ ?abo|kategori anggaran)$/),
-      sumur: f(/^(sumur ?\/ ?pekerjaan|sumur \/ pekerjaan \(abi\)|sumur|nama sumur|well|lokasi sumur|pekerjaan|nama pekerjaan|pekerjaan sumur|alokasi|alokasi sumur|proyek|project|nama proyek|nama project)$/)
+      sumur: f(/^(sumur ?\/ ?proyek|sumur ?\/ ?pekerjaan ?\/ ?proyek|sumur ?\/ ?pekerjaan|sumur \/ pekerjaan \(abi\)|sumur|nama sumur|well|lokasi sumur|pekerjaan|nama pekerjaan|pekerjaan sumur|alokasi|alokasi sumur|proyek|project|nama proyek|nama project)$/)
     };
     var hasQ = q.some(function (x) { return x >= 0; });
     var looksRkm = hasQ || h.some(function (x) { return /rkm|rencana kebutuhan|rencana pemakaian/.test(x); });
@@ -481,11 +481,18 @@
   }
   function rkmJenis(v, def) {
     var t = String(v || '').toLowerCase();
-    if (/abi|project|proyek|investasi|capex/.test(t)) return 'ABI';
+    if (/abi|project|proyek|investasi|capex|surface|drill|work ?-?over/.test(t)) return 'ABI';
     if (/abo|operasi|opex|rutin/.test(t)) return 'ABO';
     return def || 'ABO';
   }
-  function extractRKM(rows, hr, c, defYear, defJenis) {
+  // ABI dibagi: SUB = subsurface (drilling / workover sumur), SUR = surface (fasilitas / proyek permukaan)
+  function rkmAbiTipe(v, def) {
+    var t = String(v || '').toLowerCase();
+    if (/sub ?-?surface|bawah permukaan|drill|work ?-?over|\bwo\b|sumur|well/.test(t)) return 'SUB';
+    if (/surface|permukaan|fasilitas|facility|proyek|project/.test(t)) return 'SUR';
+    return def || 'SUB';
+  }
+  function extractRKM(rows, hr, c, defYear, defJenis, defTipe) {
     var out = [];
     for (var i = hr + 1; i < rows.length; i++) {
       var r = rows[i] || [], m = str(r[c.m]);
@@ -496,8 +503,9 @@
       if (!(tot > 0)) continue;
       var y = c.year >= 0 ? parseInt(str(r[c.year]), 10) : NaN;
       var sm = c.sumur >= 0 ? str(r[c.sumur]) : '';
+      var jv = c.jenis >= 0 ? r[c.jenis] : '', jn = rkmJenis(jv, sm && !defJenis ? 'ABI' : defJenis);
       out.push({ m: m.toUpperCase(), d: c.d >= 0 ? str(r[c.d]) : '', year: y > 2000 ? y : defYear, q: q, total: tot, u: c.u >= 0 ? str(r[c.u]) : '', uk: c.uk >= 0 ? str(r[c.uk]) : '',
-        jenis: rkmJenis(c.jenis >= 0 ? r[c.jenis] : '', sm && !defJenis ? 'ABI' : defJenis), sumur: sm });
+        jenis: jn, abi: jn === 'ABI' ? rkmAbiTipe(jv, defTipe) : '', sumur: sm });
     }
     return { type: 'rkm', rows: out };
   }
@@ -517,8 +525,9 @@
         var shn = wb0.SheetNames[ki], wbk = XLSX.read(data, { type: 'array', sheets: [shn], dense: true });
         var ym = String(name || '').match(/(20\d{2})/), nowY = new Date().getFullYear();
         var defY = ym ? +ym[1] : (new Date().getMonth() >= 9 ? nowY + 1 : nowY);
-        var defJ = /abi|project|proyek|investasi/i.test(shn) ? 'ABI' : /abo|operasi/i.test(shn) ? 'ABO' : '';
-        rkAll = rkAll.concat(extractRKM(sheetRows(XLSX, wbk.Sheets[shn]), kh, kc, defY, defJ).rows);
+        var defJ = /abi|project|proyek|investasi|surface/i.test(shn) ? 'ABI' : /abo|operasi/i.test(shn) ? 'ABO' : '';
+        var defT = /sub ?-?surface|drill|work ?-?over|\bwo\b|sumur/i.test(shn) ? 'SUB' : /surface|fasilitas|proyek|project/i.test(shn) ? 'SUR' : '';
+        rkAll = rkAll.concat(extractRKM(sheetRows(XLSX, wbk.Sheets[shn]), kh, kc, defY, defJ, defT).rows);
         break;
       }
     }

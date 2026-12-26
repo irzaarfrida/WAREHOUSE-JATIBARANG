@@ -51,7 +51,7 @@
   };
 
   // Repo GitHub tempat data website disimpan (bisa diganti di Pengaturan)
-  var APP_VERSION = '20261226b'; // samakan dengan ?v= di index.html setiap rilis
+  var APP_VERSION = '20261226c'; // samakan dengan ?v= di index.html setiap rilis
   var DEFAULT_REPO = 'irzaarfrida/WAREHOUSE-JATIBARANG';
   var GH_BRANCH = 'main';
   var RECENT_MS = 15 * 60 * 1000;
@@ -1629,7 +1629,7 @@
   // Peran Custom: Owner Utama mencentang akses yang diberikan (dasar = Viewer, lihat semua menu)
   var PERMS = [['co', 'Call Order, Riwayat Order &amp; ajukan Pass Keluar'], ['rcv', 'Receiving (register, BASTB/LHPB — edit &amp; hapus)'],
     ['up_stock', 'Upload ZMB52 / MB52 (stok)'], ['up_oa', 'Upload ME2M (kontrak) + List Kontrak Zona 7 / ZEN Tools'], ['up_mb51', 'Upload ZMB51 / MB51 (pemakaian)'],
-    ['up_lain', 'Upload lainnya (MB25, RKM, MC.9, Produksi BOE, KK WPNB)']];
+    ['up_lain', 'Upload lainnya (MB25, RKM, MC.9, Produksi BOE, KK WPNB)'], ['spud', 'Edit jadwal spud / target pekerjaan ABI (Monitoring RKM)']];
   var UP_PERM = { stock: 'up_stock', oa: 'up_oa', z7: 'up_oa', zen: 'up_oa', mb51: 'up_mb51', mb25: 'up_lain', rkm: 'up_lain', tor: 'up_lain', wpnb: 'up_lain' };
   function hasP(k) { return !!(S.user && S.user.role === 'custom' && (S.user.perms || []).indexOf(k) >= 0); }
   function canUp(type) { return isOwner() || hasP(UP_PERM[type] || 'up_lain'); }
@@ -1640,7 +1640,7 @@
     }).join('') + '</div>';
   }
   function readPerms(root, attr) { return Array.prototype.map.call(root.querySelectorAll('[' + attr + ']:checked'), function (c) { return c.getAttribute(attr); }); }
-  function roleText(u) { return u.role === 'custom' ? 'Custom: ' + (['Viewer'].concat(PERMS.filter(function (p) { return (u.perms || []).indexOf(p[0]) >= 0; }).map(function (p) { return { co: 'Call Order', rcv: 'Receiving', up_stock: 'ZMB52', up_oa: 'ME2M', up_mb51: 'ZMB51', up_lain: 'upload lain' }[p[0]]; }))).join(' · ') : roleLabel(u.role); }
+  function roleText(u) { return u.role === 'custom' ? 'Custom: ' + (['Viewer'].concat(PERMS.filter(function (p) { return (u.perms || []).indexOf(p[0]) >= 0; }).map(function (p) { return { co: 'Call Order', rcv: 'Receiving', up_stock: 'ZMB52', up_oa: 'ME2M', up_mb51: 'ZMB51', up_lain: 'upload lain', spud: 'Jadwal spud' }[p[0]]; }))).join(' · ') : roleLabel(u.role); }
   function roleLabel(r) { return ROLE_LABEL[r] || 'Warehouse'; }
   function roleBadge(r, u) { return '<span class="badge ' + ({ owner: 'ok', coowner: 'ro', receiving: 'warn', admin_angkutan: 'bau', angkutan: 'bau', lihat: 'syn', custom: 'syn' }[r] || '') + '">' + (u ? roleText(u) : roleLabel(r)) + '</span>'; }
   // Akses menu: Warehouse = material & order; Angkutan = angkutan berat; Owner/Co-Owner = semua
@@ -1811,7 +1811,10 @@
       if (r.err.length) toast('Telegram: sebagian gagal — ' + r.err.join('; '), true); else toast('Telegram: pesan' + (r.doc != null ? ' + dokumen' : '') + ' terkirim ke ' + r.ok + ' penerima');
     }).catch(function (e) { console.warn('telegram order', e); toast('Telegram gagal: ' + e.message, true); });
   }
-  function tgCheck(force) { setTimeout(function () { try { tgMod().check({ force: !!force }); } catch (e) {} }, force ? 2500 : 6000); }
+  function tgCheck(force) {
+    setTimeout(function () { try { tgMod().check({ force: !!force }); } catch (e) {} }, force ? 2500 : 6000);
+    setTimeout(function () { try { if (S.idx && canWarehouse()) rkmMod().notify(); } catch (e) {} }, force ? 9000 : 14000);
+  }
   var Posto = null;
   function postoMod() {
     if (!Posto) Posto = window.PostoModule({ S: S, esc: esc, toast: toast, loadDet: loadDet, route: function () { return currentRoute().name; } });
@@ -1824,6 +1827,12 @@
       S: S, esc: esc, toast: toast, rop: ropMod, route: function () { return currentRoute().name; },
       loadExcel: function () { return Exporter.loadExcelJS(); },
       canOrder: function () { return !isLihat() && canWarehouse(); },
+      user: function () { return S.user ? S.user.name : ''; },
+      canEditSpud: function () { return (isOwner() || hasP('spud')) && !(isLihat() && !hasP('spud')); },
+      canWrite: function () { return !!ghToken() && (!isLihat() || hasP('spud')); },
+      tg: tgMod,
+      loadJadwal: function () { return passMod().readJSON('data/rkm-jadwal.js'); },
+      saveJadwal: function (fn, msg) { return passMod().atomic('data/rkm-jadwal.js', 'MW_RKMJ', 'Jadwal spud / target pekerjaan ABI & status notifikasi (Monitoring RKM)', fn, msg + ' (' + (S.user ? S.user.name : '') + ')'); },
       addOrder: function (m, qty) {
         if (!S.idx || !S.idx.mats.has(m)) { toast('Material ' + m + ' belum ada di data SAP website', true); return; }
         setRO(m, true); var it = item(m, true); it.ro.qty = qty; saveCart();
@@ -1935,7 +1944,7 @@
   // (login sebelum Owner mengaktifkan akses), minta password akun sekali — tanpa perlu Owner.
   async function ensureToken() {
     if (ghToken()) return true;
-    if (isLihat() && !canUploadAny()) return false; // Viewer: hanya melihat
+    if (isLihat() && !canUploadAny() && !hasP('spud')) return false; // Viewer: hanya melihat
     var t = Date.now();
     await loadScript('data/users.js?t=' + t).catch(function () {});
     await loadScript('data/admin.js?t=' + t).catch(function () {});
@@ -2248,7 +2257,7 @@
         extra: '<div class="small muted" style="margin-top:8px">MP/P = rata-rata nilai persediaan (US$) ÷ total produksi BOE dalam jendela bergulir. Produksi juga bisa diketik langsung di menu <a href="#/tor">TOR &amp; MP/P</a> → Update data bulanan.</div>' }) +
       card({ rem: R.rkm, tc: 'RKM', title: 'Rencana Kebutuhan Material ' + homeName(), freq: 'Setahun sekali', freqCls: 'ro', file: 'RKM_' + (now.getMonth() >= 9 ? now.getFullYear() + 1 : now.getFullYear()),
         steps: ['Kumpulkan RKM tahun berjalan dari unit kerja (biasanya awal tahun / akhir tahun sebelumnya).',
-          'Isi template: <b>Kode Material</b>, <b>Tahun</b>, <b>Jenis RKM</b> (ABO = operasi, ABI = investasi / project), <b>RKM Q1–Q4</b> (qty per quartal), <b>Unit Kerja Pengusul</b>, dan untuk ABI <b>Sumur / Pekerjaan</b> tempat material dialokasikan. 1 baris = 1 usulan; boleh lebih dari 1 baris per material (dijumlahkan). ABO & ABI juga boleh di sheet terpisah (nama sheet mengandung "ABO" / "ABI").',
+          'Isi template: <b>Kode Material</b>, <b>Tahun</b>, <b>Jenis RKM</b> (ABO = operasi, ABI Subsurface = drilling / workover sumur, ABI Surface = proyek fasilitas), <b>RKM Q1–Q4</b> (qty per quartal), <b>Unit Kerja Pengusul</b>, dan untuk ABI <b>Sumur / Proyek</b> tempat material dialokasikan. Tanggal spud / target diisi di menu Monitoring RKM. 1 baris = 1 usulan; boleh lebih dari 1 baris per material (dijumlahkan). ABO & ABI juga boleh di sheet terpisah (nama sheet mengandung "ABO" / "ABI").',
           'Bila hanya ada total setahun, isi kolom <b>Total RKM</b> saja (dibagi rata ke 4 quartal).',
           'Upload di kotak upload di atas — cukup 1x setahun; upload ulang bila ada revisi RKM.'],
         extra: '<div style="margin-top:8px"><a class="btn sm" href="assets/rop/template-rkm.xlsx" download>⬇ Download template RKM (.xlsx)</a></div><div class="small muted" style="margin-top:6px">Dipakai di Re-Order Point: RKM vs realisasi per quartal, sisa RKM belum diambil.</div>' }) +

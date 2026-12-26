@@ -53,8 +53,11 @@
         return { opaque: true };
       }
     }
-    async function broadcast(D, texts) {
-      var to = (D.to || []).filter(function (x) { return x.on !== false && String(x.id || '').trim(); }), ok = 0, err = [];
+    // topik per penerima: rop (Re-Order Point), order (Call Order disetujui), rkm (RKM / jadwal spud). Default semua aktif.
+    var TOPICS = [['rop', 'ROP'], ['order', 'Call Order'], ['rkm', 'RKM / Spud']];
+    function wants(x, topic) { return x.on !== false && String(x.id || '').trim() && (!topic || !x.tp || x.tp[topic] !== false); }
+    async function broadcast(D, texts, topic) {
+      var to = (D.to || []).filter(function (x) { return wants(x, topic); }), ok = 0, err = [];
       for (var i = 0; i < to.length; i++) {
         for (var j = 0; j < texts.length; j++) {
           try { await api(D.token, 'sendMessage', { chat_id: String(to[i].id).trim(), text: texts[j], parse_mode: 'HTML', disable_web_page_preview: true }); if (j === 0) ok++; }
@@ -163,10 +166,10 @@
     }
     async function notifyOrder(o, file) {
       var D = await load(true);
-      if (!D.token || D.opt.order === false || !(D.to || []).some(function (x) { return x.on !== false && x.id; })) return null;
-      var res = await broadcast(D, [orderMsg(o, D)]);
+      if (!D.token || D.opt.order === false || !(D.to || []).some(function (x) { return wants(x, 'order'); })) return null;
+      var res = await broadcast(D, [orderMsg(o, D)], 'order');
       if (file && file.blob) {
-        var to = (D.to || []).filter(function (x) { return x.on !== false && String(x.id || '').trim(); }), cap = '📎 ' + h(file.name) + (o.id ? ' · ' + h(o.id) : '');
+        var to = (D.to || []).filter(function (x) { return wants(x, 'order'); }), cap = '📎 ' + h(file.name) + (o.id ? ' · ' + h(o.id) : '');
         res.doc = 0;
         for (var i = 0; i < to.length; i++) {
           try { await sendDoc(D.token, String(to[i].id).trim(), file, cap); res.doc++; }
@@ -246,7 +249,7 @@
         }
         if (toRemind.length && !wasFirst) texts = texts.concat(listMsgs(toRemind, R, D, 'ingat', { periode: { 3: '3 HARIAN', 7: 'MINGGUAN', 14: '2 MINGGUAN', 30: 'BULANAN' }[days] || days + ' HARIAN' }, T.sent || {}));
         if (!texts.length) return { sent: 0 };
-        var res = await broadcast(T, texts);
+        var res = await broadcast(T, texts, 'rop');
         await save(function (c) { c.log = [[now(), (wasFirst ? 'Aktivasi: ' : '') + toSend.length + ' material' + (toRemind.length ? ', ' + toRemind.length + ' pengingat' : '') + (toPulih.length ? ', ' + toPulih.length + ' pulih' : '') + ' → ' + res.ok + '/' + res.total + ' penerima' + (res.err.length ? ' · gagal: ' + res.err.join('; ') : '')]].concat(c.log || []).slice(0, 40); return c; }, 'Telegram: log kirim (' + S.user.name + ')');
         if (res.ok) ctx.toast('Telegram: ' + (toSend.length + toRemind.length) + ' material dikirim ke ' + res.ok + ' penerima');
         return { sent: toSend.length + toRemind.length, baru: toSend.length, ingat: toRemind.length, res: res };
@@ -266,7 +269,7 @@
       try { D = await load(true); } catch (e) { box.textContent = 'Gagal memuat: ' + e.message; return; }
       var rows = (D.to || []).map(function (x, i) {
         return '<tr><td><input class="input sm" data-tg-name="' + i + '" value="' + esc(x.name || '') + '" placeholder="Nama"></td><td><input class="input sm mono" data-tg-id="' + i + '" value="' + esc(x.id || '') + '" placeholder="chat ID, mis. 123456789 atau -100…"></td>' +
-          '<td style="text-align:center"><input type="checkbox" data-tg-on="' + i + '"' + (x.on !== false ? ' checked' : '') + '></td><td><button class="btn sm" data-tg-del="' + i + '">Hapus</button></td></tr>';
+          '<td style="text-align:center"><input type="checkbox" data-tg-on="' + i + '"' + (x.on !== false ? ' checked' : '') + '></td>' + tpCells(i, x.tp) + '<td><button class="btn sm" data-tg-del="' + i + '">Hapus</button></td></tr>';
       }).join('');
       var nSent = Object.keys(D.sent || {}).length;
       box.className = '';
@@ -279,7 +282,7 @@
         '<div style="display:grid;grid-template-columns:minmax(260px,1fr) 1fr;gap:14px;max-width:820px;align-items:end"><label class="small" style="display:flex;flex-direction:column;gap:4px"><b>Token bot</b><input class="input sm mono" style="width:100%" id="tgToken" type="password" autocomplete="off" placeholder="' + (D.token ? 'tersimpan — kosongkan bila tidak diganti' : '123456789:AA…') + '"></label>' +
         '<div class="small"><b>Kirim untuk</b><div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:8px"><label><input type="checkbox" id="tgOptK"' + (D.opt.kritis !== false ? ' checked' : '') + '> KRITIS</label><label><input type="checkbox" id="tgOptR"' + (D.opt.reorder !== false ? ' checked' : '') + '> RE-ORDER</label><label><input type="checkbox" id="tgOptP"' + (D.opt.pulih ? ' checked' : '') + '> info saat pulih</label><label><input type="checkbox" id="tgOptO"' + (D.opt.order !== false ? ' checked' : '') + '> Call Order disetujui (download KK RO / Excel BAU)</label></div></div>' +
         '<label class="small" style="display:flex;flex-direction:column;gap:4px;grid-column:1/-1"><b>Pengingat ulang material yang masih kritis / re-order</b><span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><select class="input sm" id="tgUlang" style="width:auto">' + [[0, 'Tidak'], [3, 'Setiap 3 hari'], [7, 'Setiap 1 minggu'], [14, 'Setiap 2 minggu'], [30, 'Setiap 1 bulan']].map(function (o) { return '<option value="' + o[0] + '"' + (+D.opt.ulang === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select><span class="muted">dikirim bila sudah lewat jangka waktu tsb, <b>ada data baru</b> diupload, dan material masih kritis / re-order dengan qty to be order &gt; 0</span></span></label></div>' +
-        '<div class="table-wrap" style="margin-top:10px"><table class="grid"><thead><tr><th>Penerima</th><th>Chat ID</th><th style="text-align:center">Aktif</th><th></th></tr></thead><tbody id="tgRows">' + (rows || '<tr><td colspan="4" class="muted small">Belum ada penerima.</td></tr>') + '</tbody></table></div>' +
+        '<div class="table-wrap" style="margin-top:10px"><table class="grid"><thead><tr><th>Penerima</th><th>Chat ID</th><th style="text-align:center">Aktif</th>' + TOPICS.map(function (t) { return '<th style="text-align:center" title="Penerima ini menerima notifikasi ' + t[1] + '">' + t[1] + '</th>'; }).join('') + '<th></th></tr></thead><tbody id="tgRows">' + (rows || '<tr><td colspan="7" class="muted small">Belum ada penerima.</td></tr>') + '</tbody></table></div>' +
         tplSection(D) +
         '<div class="toolbar" style="margin-top:10px;flex-wrap:wrap;gap:8px"><button class="btn sm" id="tgAdd">+ Tambah baris</button><button class="btn sm" id="tgFind">Cari penerima (yang sudah Start bot)</button><button class="btn sm" id="tgTest">Kirim pesan uji</button><span class="spacer"></span><button class="btn sm" id="tgNow">Cek &amp; kirim sekarang</button><button class="btn primary sm" id="tgSave">Simpan</button></div>' +
         '<div id="tgFound" class="small" style="margin-top:8px"></div><div id="tgMsg" class="small" style="margin-top:6px"></div>' +
@@ -317,8 +320,10 @@
         ['Call Order disetujui', orderMsg({ kind: 'RO', id: 'CO-CONTOH', by: S.user ? S.user.name : '', title: 'A. CONTOH - Kontrak 46xxxxxxxx', kontrak: 'OA 46xxxxxxxx – PT CONTOH',
           items: few.map(function (r) { return { m: r.m, d: r.d, u: r.u, qty: r.qtyOrder || 1, price: r.price > 0 ? r.price : null }; }) }, Dx)]];
     }
+    function tpCells(i, tp) { return TOPICS.map(function (t) { return '<td style="text-align:center"><input type="checkbox" data-tg-tp="' + i + ':' + t[0] + '"' + (!tp || tp[t[0]] !== false ? ' checked' : '') + '></td>'; }).join(''); }
+    function tpRead(box, i) { var o = {}; TOPICS.forEach(function (t) { var c = box.querySelector('[data-tg-tp="' + i + ':' + t[0] + '"]'); o[t[0]] = !c || c.checked; }); return o; }
     function readForm(box, D) {
-      var to = []; box.querySelectorAll('[data-tg-id]').forEach(function (el) { var i = el.getAttribute('data-tg-id'); to.push({ name: box.querySelector('[data-tg-name="' + i + '"]').value.trim(), id: el.value.trim(), on: box.querySelector('[data-tg-on="' + i + '"]').checked }); });
+      var to = []; box.querySelectorAll('[data-tg-id]').forEach(function (el) { var i = el.getAttribute('data-tg-id'); to.push({ name: box.querySelector('[data-tg-name="' + i + '"]').value.trim(), id: el.value.trim(), on: box.querySelector('[data-tg-on="' + i + '"]').checked, tp: tpRead(box, i) }); });
       var tk = box.querySelector('#tgToken').value.trim();
       return { token: tk || D.token, to: to.filter(function (x) { return x.id || x.name; }), opt: { kritis: box.querySelector('#tgOptK').checked, reorder: box.querySelector('#tgOptR').checked, pulih: box.querySelector('#tgOptP').checked, order: box.querySelector('#tgOptO').checked, ulang: +box.querySelector('#tgUlang').value }, tpl: readTpl(box) };
     }
@@ -327,7 +332,7 @@
       var addRow = function (name, id) {
         var tb = box.querySelector('#tgRows'), i = tb.querySelectorAll('[data-tg-id]').length + Math.floor(Math.random() * 1e6);
         if (!tb.querySelector('[data-tg-id]')) tb.innerHTML = '';
-        tb.insertAdjacentHTML('beforeend', '<tr><td><input class="input sm" data-tg-name="' + i + '" value="' + esc(name || '') + '" placeholder="Nama"></td><td><input class="input sm mono" data-tg-id="' + i + '" value="' + esc(id || '') + '" placeholder="chat ID"></td><td style="text-align:center"><input type="checkbox" data-tg-on="' + i + '" checked></td><td><button class="btn sm" data-tg-del="' + i + '">Hapus</button></td></tr>');
+        tb.insertAdjacentHTML('beforeend', '<tr><td><input class="input sm" data-tg-name="' + i + '" value="' + esc(name || '') + '" placeholder="Nama"></td><td><input class="input sm mono" data-tg-id="' + i + '" value="' + esc(id || '') + '" placeholder="chat ID"></td><td style="text-align:center"><input type="checkbox" data-tg-on="' + i + '" checked></td>' + tpCells(i, null) + '<td><button class="btn sm" data-tg-del="' + i + '">Hapus</button></td></tr>');
       };
       box.querySelector('#tgAdd').onclick = function () { addRow('', ''); };
       var lastTa = null;
@@ -383,6 +388,9 @@
         await save(function (c) { c.sent = {}; delete c.init; return c; }, 'Telegram: reset catatan kirim (' + S.user.name + ')'); fill();
       };
     }
-    return { check: check, card: card, fill: fill, notifyOrder: notifyOrder };
+    // kirim ke penerima yang memilih topik tertentu (dipakai Monitoring RKM: jadwal spud & material teralokasi)
+    async function ready(topic) { var D = await load(true); return !!(D.token && (D.to || []).some(function (x) { return wants(x, topic); })); }
+    async function sendTopic(texts, topic) { var D = await load(); if (!D.token) return null; return broadcast(D, texts, topic); }
+    return { check: check, card: card, fill: fill, notifyOrder: notifyOrder, ready: ready, sendTopic: sendTopic };
   };
 })(this);
