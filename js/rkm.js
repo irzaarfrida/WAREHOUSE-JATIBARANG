@@ -91,7 +91,7 @@
           '<td>' + (w.j.spud ? '<span class="' + (hot ? 'rkm-h hot' : 'rkm-h') + '">' + hLabel(w.j.spud) + '</span>' : '<span class="muted small">—</span>') + '</td><td>' + st + '</td><td>' + sum + '</td><td class="num">' + rp(w.val) + '</td></tr>' + det;
       }).join('');
       return '<div class="card" style="margin-bottom:14px"><div class="card-pad" style="padding-bottom:0"><h4 class="section-title" style="margin:0">' + (isSub ? 'Jadwal sumur — drilling &amp; workover' : 'Jadwal proyek surface') + '</h4>' +
-        '<div class="small muted" style="margin:4px 0 8px">' + (can ? 'Tanggal ' + (isSub ? 'estimasi spud' : 'target pekerjaan') + ', jenis pekerjaan &amp; status bisa diubah langsung (tersimpan untuk semua pengguna). ' : '') + 'Notifikasi Telegram ke penerima topik <b>RKM / Spud</b>: H-30 sebelum ' + (isSub ? 'spud' : 'target') + ' dan saat material teralokasi keluar di ZMB51. Klik baris untuk rincian material.</div></div>' +
+        '<div class="small muted" style="margin:4px 0 8px">' + (can ? 'Tanggal ' + (isSub ? 'estimasi spud' : 'target pekerjaan') + ', jenis pekerjaan &amp; status bisa diubah langsung (tersimpan untuk semua pengguna). ' : '') + 'Notifikasi Telegram ke penerima topik <b>RKM / Spud</b>: mulai H-30 sebelum ' + (isSub ? 'spud' : 'target') + ' <b>bila ada material teralokasi yang belum tersedia</b> (kurang / masih menunggu PO), dan saat material teralokasi keluar di ZMB51. Klik baris untuk rincian material.</div></div>' +
         '<div class="table-wrap"><table class="grid rkm-wells"><thead><tr><th>' + (isSub ? 'Sumur' : 'Proyek') + '</th><th>Pekerjaan</th><th>' + (isSub ? 'Est. spud' : 'Target') + '</th><th>Hitung mundur</th><th>Status</th><th>Ketersediaan material</th><th class="num">Nilai</th></tr></thead><tbody>' + rows + '</tbody></table></div></div>';
     }
 
@@ -112,7 +112,8 @@
         var spudDue = [], used = [], newBase = {}, home = R0.P.home, site = location.origin + location.pathname;
         Object.keys(W).forEach(function (k) {
           var w = W[k], n = daysTo(w.j.spud);
-          if (w.active && n != null && n >= 0 && n <= 30 && !J.sent['spud|' + k + '|' + w.j.spud]) spudDue.push(w);
+          // hanya bila ada material teralokasi yang belum tersedia di stok (kurang / masih menunggu PO)
+          if (w.active && n != null && n >= 0 && n <= 30 && (w.kurang + w.po) > 0 && !J.sent['spud|' + k + '|' + w.j.spud]) spudDue.push(w);
         });
         // material teralokasi yang keluar (ZMB51) sejak pengecekan sebelumnya
         var byM = {};
@@ -139,27 +140,17 @@
           return c;
         }, 'Notifikasi RKM: ' + spudDue.length + ' jadwal, ' + used.length + ' material keluar (' + ctx.user() + ')');
         J = Object.assign({ w: {}, sent: {}, base: {} }, saved || {});
-        var texts = [];
-        sendSpud.forEach(function (w) {
-          var isSub = w.tipe !== 'SUR', n = daysTo(w.j.spud);
-          var head = (isSub ? '🛢 <b>H-' + n + ' SPUD ' + esc((w.j.kerja || 'sumur').toUpperCase()) + '</b> — ' : '🏗 <b>H-' + n + ' TARGET PROYEK</b> — ') + '<b>' + esc(w.name) + '</b>\n' +
-            (isSub ? 'Est. spud: ' : 'Target: ') + fmtD(w.j.spud) + ' · Warehouse ' + home + '\nMaterial teralokasi: ' + w.items.length + ' item — ✅ siap ' + w.siap + (w.po ? ' · 🟡 tunggu PO ' + w.po : '') + (w.kurang ? ' · 🔴 kurang ' + w.kurang : '') + '\n';
-          var lines = w.items.map(function (it, i) {
-            return (i + 1) + '. <b>' + esc(it.m) + '</b> ' + esc(String(it.r.d || '').slice(0, 44)) + '\n    alokasi ' + q0(it.qty) + ' ' + esc(it.r.u || '') + ' · stok ' + q0(it.fromS || 0) + (it.fromP ? ' · PO ' + q0(it.fromP) : '') + (it.short ? ' · <b>kurang ' + q0(it.short) + '</b>' : ' ✅');
-          });
-          var msg = head; lines.forEach(function (l) { if ((msg + '\n' + l).length > 3800) { texts.push(msg); msg = '<i>(lanjutan ' + esc(w.name) + ')</i>'; } msg += '\n' + l; });
-          texts.push(msg + '\n\n🔗 <a href="' + site + '#/rkm">Buka Monitoring RKM</a>');
+        // format pesan mengikuti template di Pengaturan → Notifikasi Telegram → Template pesan
+        var texts = await ctx.tg().rkmTexts({
+          spud: sendSpud.map(function (w) {
+            return { tipe: w.tipe, name: w.name, kerja: w.j.kerja, tanggal: fmtD(w.j.spud), hari: daysTo(w.j.spud), siap: w.siap, po: w.po, kurang: w.kurang,
+              items: w.items.filter(function (it) { return it.st === 'kurang' || it.st === 'po'; }).map(function (it) { return { m: it.m, d: it.r.d, u: it.r.u, qty: it.qty, fromS: it.fromS, fromP: it.fromP, short: it.short }; }), total: w.items.length };
+          }),
+          used: sendUsed.map(function (x) {
+            return { m: x.m, d: x.r.d, u: x.r.u, q: x.q, periode: fmtD(x.from) + (x.to !== x.from ? ' – ' + fmtD(x.to) : ''),
+              wells: x.wells.map(function (o) { return o.w.name + ' ' + q0(o.qty) + (o.w.j.spud ? ' (' + fmtD(o.w.j.spud) + ')' : ''); }).join(', ') };
+          })
         });
-        if (sendUsed.length) {
-          var msg2 = '📦 <b>Material teralokasi ABI keluar</b> — Warehouse ' + home + '\n<i>ZMB51 tidak mencatat tujuan sumur — mohon dicek apakah dipakai untuk sumur/proyek berikut.</i>\n';
-          sendUsed.forEach(function (x, i) {
-            var l = '\n' + (i + 1) + '. <b>' + esc(x.m) + '</b> ' + esc(String(x.r.d || '').slice(0, 44)) + '\n    keluar ' + q0(x.q) + ' ' + esc(x.r.u || '') + ' (' + fmtD(x.from) + (x.to !== x.from ? ' – ' + fmtD(x.to) : '') + ')\n    teralokasi: ' +
-              x.wells.map(function (o) { return esc(o.w.name) + ' ' + q0(o.qty) + (o.w.j.spud ? ' (' + fmtD(o.w.j.spud) + ')' : ''); }).join(', ');
-            if ((msg2 + l).length > 3800) { texts.push(msg2); msg2 = '<i>(lanjutan)</i>'; }
-            msg2 += l;
-          });
-          texts.push(msg2 + '\n\n🔗 <a href="' + site + '#/rkm">Buka Monitoring RKM</a>');
-        }
         if (!texts.length) return { sent: 0 };
         var res = await ctx.tg().sendTopic(texts, 'rkm');
         if (res && res.ok) ctx.toast('Telegram RKM: ' + (sendSpud.length ? sendSpud.length + ' jadwal' : '') + (sendSpud.length && sendUsed.length ? ', ' : '') + (sendUsed.length ? sendUsed.length + ' material keluar' : '') + ' dikirim ke ' + res.ok + ' penerima');

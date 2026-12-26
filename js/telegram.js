@@ -94,7 +94,11 @@
       baru: '🔴 *{jumlah} MATERIAL BARU {jenis}* — Re-Order Point W202\n{rincian} · estimasi order {estimasi}\n_{data}_',
       ingat: '⏰ *PENGINGAT {periode} — MASIH {jenis} & PERLU ORDER*\nData sudah diperbarui, tetapi {jumlah} material di bawah ini belum pulih ({rincian}) · estimasi order {estimasi}\n_{data}_',
       pulih: '🟢 *SUDAH TIDAK {jenis}* — Re-Order Point W202',
-      order: '✅ *{jenis_order} DISETUJUI* — Call Order W202\n\n*{judul}*\n📄 {kontrak}\n🧾 {no_order} · {tanggal} · oleh {oleh}\n\n{daftar}\n\n💰 Total *{total}*\n🔗 {link}'
+      order: '✅ *{jenis_order} DISETUJUI* — Call Order W202\n\n*{judul}*\n📄 {kontrak}\n🧾 {no_order} · {tanggal} · oleh {oleh}\n\n{daftar}\n\n💰 Total *{total}*\n🔗 {link}',
+      spud: '⚠ {ikon} *H-{hari} {pekerjaan}* — *{sumur}*\n📅 {label_tanggal}: {tanggal} · Warehouse W202\n📦 Material teralokasi {jumlah} item — {ringkasan}\nMaterial yang *belum tersedia*:\n\n{daftar}\n\n🔗 {link}',
+      spudBaris: '{no}. *{kimap}* {deskripsi_singkat}\n    alokasi {alokasi} {satuan} · dari stok {dari_stok} · {status_material}',
+      keluar: '📦 *MATERIAL TERALOKASI ABI KELUAR* — Warehouse W202\n_ZMB51 tidak mencatat tujuan sumur — mohon dicek apakah dipakai untuk sumur/proyek berikut._\n\n{daftar}\n\n🔗 {link}',
+      keluarBaris: '{no}. *{kimap}* {deskripsi_singkat}\n    keluar {qty_keluar} {satuan} ({periode_keluar})\n    teralokasi: {alokasi_sumur}'
     };
     var TPL_INFO = [
       ['detail', 'Pesan detail per material', 'dikirim saat material baru menjadi KRITIS / RE-ORDER'],
@@ -103,7 +107,15 @@
       ['baru', 'Judul ringkasan material baru', 'bila dalam satu upload ada lebih dari 8 material baru'],
       ['ingat', 'Judul pengingat ulang', 'pengingat material yang masih kritis / re-order'],
       ['pulih', 'Judul info pulih', 'diikuti daftar material yang sudah AMAN'],
-      ['order', 'Call Order disetujui', 'dikirim saat kertas kerja RO (Word/PDF) atau Excel BAU di-download di Call Order — file dokumennya ikut dikirim sesudah pesan ini']];
+      ['order', 'Call Order disetujui', 'dikirim saat kertas kerja RO (Word/PDF) atau Excel BAU di-download di Call Order — file dokumennya ikut dikirim sesudah pesan ini'],
+      ['spud', 'RKM — material ABI belum tersedia (H-30)', 'dikirim mulai H-30 sebelum est. spud / target proyek, hanya bila ada material teralokasi yang kurang atau masih menunggu PO — penerima topik RKM / Spud'],
+      ['spudBaris', 'RKM — baris material belum tersedia', 'satu blok per material yang kurang / menunggu PO'],
+      ['keluar', 'RKM — material teralokasi keluar', 'dikirim saat ZMB51 baru menunjukkan material yang dialokasikan ke sumur/proyek aktif sudah keluar'],
+      ['keluarBaris', 'RKM — baris material keluar', 'satu blok per material di pesan material teralokasi keluar']];
+    var VARS_S = [['ikon', '🛢 / 🏗'], ['hari', 'sisa hari'], ['pekerjaan', 'SPUD DRILLING / SPUD WORKOVER / TARGET PROYEK'], ['sumur', 'nama sumur / proyek'], ['label_tanggal', 'Est. spud / Target'], ['tanggal', 'tanggal spud / target'],
+      ['jumlah', 'jumlah material'], ['ringkasan', '✅ siap · 🟡 tunggu PO · 🔴 kurang'], ['daftar', 'daftar material (baris)'], ['link', 'tautan Monitoring RKM'],
+      ['no', 'nomor urut'], ['kimap', 'nomor material'], ['deskripsi_singkat', 'deskripsi ≤44 huruf'], ['alokasi', 'qty alokasi'], ['satuan', 'UoM'], ['dari_stok', 'tertutup stok'], ['dari_po', 'tertutup PO'], ['kurang', 'qty kurang'], ['status_material', '✅ siap / 🟡 tunggu PO / 🔴 kurang n'],
+      ['qty_keluar', 'qty keluar (ZMB51)'], ['periode_keluar', 'tanggal keluar'], ['alokasi_sumur', 'sumur/proyek yang mengalokasikan']];
     var VARS_O = [['jenis_order', 'RELEASE ORDER / BAU'], ['judul', 'judul grup / kontrak'], ['kontrak', 'OA + vendor, atau sumber BAU'], ['no_order', 'nomor riwayat order'], ['tanggal', 'tanggal & jam'],
       ['oleh', 'akun yang men-download'], ['daftar', 'daftar material & qty'], ['total', 'total nilai'], ['link', 'tautan Riwayat Order']];
     var VARS_M = [['kimap', 'nomor material'], ['deskripsi', 'deskripsi lengkap'], ['deskripsi_singkat', 'deskripsi ≤48 huruf'], ['status', 'KRITIS / RE-ORDER'], ['ikon', '🔴 / 🟠'], ['tier', 'TIER FM'],
@@ -139,6 +151,46 @@
       return Object.assign(v, extra || {});
     }
     var RAW = { link: true };
+    // ---------- Monitoring RKM: jadwal spud/target H-30 & material teralokasi keluar ----------
+    function withList(tpl, v, lines) {
+      var parts = String(tpl).split('{daftar}'), head = fillT(parts[0], v, RAW), tail = parts.length > 1 ? fillT(parts.slice(1).join(''), v, RAW) : '';
+      var out = [], cur = head;
+      var first = true;
+      lines.forEach(function (l) { if ((cur + '\n\n' + l).length > MAXLEN - tail.length - 4) { out.push(cur); cur = '<i>(lanjutan)</i>'; first = false; } cur += (first && cur ? '\n\n' : cur ? '\n' : '') + l; first = false; });
+      out.push(cur + (tail ? '\n\n' + tail : ''));
+      return out;
+    }
+    function rkmLink() { return '<a href="' + SITE + '#/rkm">Buka Monitoring RKM</a>'; }
+    // w: { tipe: 'SUB'|'SUR', name, kerja, tanggal, hari, siap, po, kurang, items: [{ m, d, u, qty, fromS, fromP, short, st }] }
+    function spudMsgs(w, D) {
+      var sub = w.tipe !== 'SUR';
+      var ring = ['✅ siap ' + w.siap].concat(w.po ? ['🟡 tunggu PO ' + w.po] : []).concat(w.kurang ? ['🔴 kurang ' + w.kurang] : []).join(' · ');
+      var lines = w.items.map(function (it, i) {
+        return fillT(tplOf(D, 'spudBaris'), { no: i + 1, kimap: it.m, deskripsi_singkat: String(it.d || '').slice(0, 44), alokasi: q0(it.qty), satuan: it.u || '', dari_stok: q0(it.fromS || 0), dari_po: it.fromP ? q0(it.fromP) : '',
+          kurang: it.short ? q0(it.short) : '', status_material: it.short ? '🔴 kurang ' + q0(it.short) : it.fromP ? '🟡 tunggu PO ' + q0(it.fromP) : '✅ siap' }, RAW);
+      });
+      return withList(tplOf(D, 'spud'), { ikon: sub ? '🛢' : '🏗', hari: w.hari, pekerjaan: sub ? 'SPUD ' + String(w.kerja || 'sumur').toUpperCase() : 'TARGET PROYEK', sumur: w.name, label_tanggal: sub ? 'Est. spud' : 'Target',
+        tanggal: w.tanggal, jumlah: w.total || w.items.length, ringkasan: ring, link: rkmLink() }, lines);
+    }
+    // list: [{ m, d, u, q, periode, wells: 'JTB-031 24 (15 Jan 2027), …' }]
+    function keluarMsgs(list, D) {
+      var lines = list.map(function (x, i) {
+        return fillT(tplOf(D, 'keluarBaris'), { no: i + 1, kimap: x.m, deskripsi_singkat: String(x.d || '').slice(0, 44), qty_keluar: q0(x.q), satuan: x.u || '', periode_keluar: x.periode, alokasi_sumur: x.wells }, RAW);
+      });
+      return withList(tplOf(D, 'keluar'), { link: rkmLink() }, lines);
+    }
+    async function rkmTexts(o) {
+      var D = await load(), out = [];
+      (o.spud || []).forEach(function (w) { out = out.concat(spudMsgs(w, D)); });
+      if (o.used && o.used.length) out = out.concat(keluarMsgs(o.used, D));
+      return out;
+    }
+    var RKM_SAMPLE = {
+      w: { tipe: 'SUB', name: 'CONTOH-012', kerja: 'Drilling', tanggal: '25 Jan 2027', hari: 30, siap: 2, po: 1, kurang: 1, total: 4, items: [
+        { m: '766230000037', d: 'FLANGE,SO,CS,A105,RF-SSF,150LB,2IN', u: 'PCS', qty: 24, fromS: 22, short: 2 },
+        { m: '603534000054', d: 'GAUGE,PRESS,BTUBE,4-1/2IN', u: 'PCS', qty: 4, fromS: 1, fromP: 3 }] },
+      used: [{ m: '766230000037', d: 'FLANGE,SO,CS,A105,RF-SSF,150LB,2IN', u: 'PCS', q: 5, periode: '20 Des 2026', wells: 'CONTOH-012 24 (25 Jan 2027)' }]
+    };
     // ---------- Call Order disetujui (download kertas kerja RO / Excel BAU) ----------
     // o: { kind: 'RO'|'BAU', id, by, title, kontrak, items: [{ m, d, u, qty, price, cur, src }] }
     function orderMsg(o, D) {
@@ -297,6 +349,7 @@
         '<p class="small muted" style="margin:8px 0">Tulis <b>*teks*</b> untuk tebal, <b>_teks_</b> untuk miring. <b>{kode}</b> diisi otomatis — klik kode untuk menyisipkannya di kotak yang sedang aktif. Baris yang memuat kode kosong (mis. harga belum ada, tidak bisa STO) otomatis tidak ditampilkan. Kosongkan kotak atau klik <i>Default</i> untuk kembali ke template awal. Klik <b>Simpan</b> di bawah untuk menerapkan.</p>' +
         '<div class="small"><b>Kode material:</b> ' + chips(VARS_M) + '</div><div class="small" style="margin-top:4px"><b>Kode judul ringkasan:</b> ' + chips(VARS_H) + '</div>' +
         '<div class="small" style="margin-top:4px"><b>Kode Call Order disetujui:</b> ' + chips(VARS_O) + '</div>' +
+        '<div class="small" style="margin-top:4px"><b>Kode RKM (spud &amp; material keluar):</b> ' + chips(VARS_S) + '</div>' +
         '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:12px;margin-top:10px">' + TPL_INFO.map(function (t) {
           return '<div><div class="small" style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><span><b>' + t[1] + '</b> <span class="muted">— ' + t[2] + '</span></span><a href="#" data-tg-def="' + t[0] + '">Default</a></div>' +
             '<textarea class="input mono" data-tg-tpl="' + t[0] + '" rows="' + Math.min(18, TPL[t[0]].split('\n').length + 1) + '" style="width:100%;font-size:12px;line-height:1.45;margin-top:4px;resize:vertical">' + esc(tplOf(D, t[0])) + '</textarea></div>';
@@ -313,12 +366,13 @@
       var Dx = Object.assign({}, D, { tpl: readTpl(box), opt: D.opt });
       var list = watched(R, Dx).slice().sort(function (a, b) { return (a.status === 'KRITIS' ? 0 : 1) - (b.status === 'KRITIS' ? 0 : 1); });
       if (!list.length) list = (R.rutin || []).slice(0, 3);
-      if (!list.length) return null;
+      var rkmS = [['RKM — material ABI belum tersedia H-30 (contoh)', spudMsgs(RKM_SAMPLE.w, Dx)[0]], ['RKM — material teralokasi keluar (contoh)', keluarMsgs(RKM_SAMPLE.used, Dx)[0]]];
+      if (!list.length) return rkmS;
       var few = list.slice(0, 3), since = {}; few.forEach(function (r) { since[r.m] = { since: new Date(Date.now() - 9 * 864e5).toISOString() }; });
       return [['Pesan detail', detailMsg(list[0], R, Dx)], ['Ringkasan aktivasi (contoh 3 material)', listMsgs(few, R, Dx, 'aktivasi')[0]],
         ['Pengingat', listMsgs(few, R, Dx, 'ingat', { periode: 'MINGGUAN' }, since)[0]],
         ['Call Order disetujui', orderMsg({ kind: 'RO', id: 'CO-CONTOH', by: S.user ? S.user.name : '', title: 'A. CONTOH - Kontrak 46xxxxxxxx', kontrak: 'OA 46xxxxxxxx – PT CONTOH',
-          items: few.map(function (r) { return { m: r.m, d: r.d, u: r.u, qty: r.qtyOrder || 1, price: r.price > 0 ? r.price : null }; }) }, Dx)]];
+          items: few.map(function (r) { return { m: r.m, d: r.d, u: r.u, qty: r.qtyOrder || 1, price: r.price > 0 ? r.price : null }; }) }, Dx)]].concat(rkmS);
     }
     function tpCells(i, tp) { return TOPICS.map(function (t) { return '<td style="text-align:center"><input type="checkbox" data-tg-tp="' + i + ':' + t[0] + '"' + (!tp || tp[t[0]] !== false ? ' checked' : '') + '></td>'; }).join(''); }
     function tpRead(box, i) { var o = {}; TOPICS.forEach(function (t) { var c = box.querySelector('[data-tg-tp="' + i + ':' + t[0] + '"]'); o[t[0]] = !c || c.checked; }); return o; }
@@ -391,6 +445,6 @@
     // kirim ke penerima yang memilih topik tertentu (dipakai Monitoring RKM: jadwal spud & material teralokasi)
     async function ready(topic) { var D = await load(true); return !!(D.token && (D.to || []).some(function (x) { return wants(x, topic); })); }
     async function sendTopic(texts, topic) { var D = await load(); if (!D.token) return null; return broadcast(D, texts, topic); }
-    return { check: check, card: card, fill: fill, notifyOrder: notifyOrder, ready: ready, sendTopic: sendTopic };
+    return { check: check, card: card, fill: fill, notifyOrder: notifyOrder, ready: ready, sendTopic: sendTopic, rkmTexts: rkmTexts };
   };
 })(this);
