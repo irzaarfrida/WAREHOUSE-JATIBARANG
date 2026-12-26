@@ -1,3 +1,4 @@
+/*! © 2026 Irza Rizkya Arfrida — Warehouse Web (PT Pertamina EP). Dirancang & dikembangkan oleh Irza Rizkya Arfrida. Kode IRA-WH-2026-7F3K */
 /*
  * Register Receiving (buku register barang masuk) — diisi sebelum BASTB & LHPB.
  *

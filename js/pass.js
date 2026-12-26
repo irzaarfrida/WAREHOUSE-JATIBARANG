@@ -1,3 +1,4 @@
+/*! © 2026 Irza Rizkya Arfrida — Warehouse Web (PT Pertamina EP). Dirancang & dikembangkan oleh Irza Rizkya Arfrida. Kode IRA-WH-2026-7F3K */
 /*
  * Pass Keluar Barang (material keluar dari Warehouse Field Jatibarang).
  *
@@ -299,11 +300,11 @@
 
     // ================= PDF (A5 landscape, sama seperti Pass Keluar Barang sistem) =================
     function loadJsPDF() {
-      if (root.jspdf) return Promise.resolve(root.jspdf.jsPDF);
+      if (root.jspdf) return Promise.resolve(root.MWSign ? root.MWSign.pdf(root.jspdf.jsPDF) : root.jspdf.jsPDF);
       return new Promise(function (resolve, reject) {
         var s = document.createElement('script');
         s.src = 'vendor/jspdf.umd.min.js';
-        s.onload = function () { resolve(root.jspdf.jsPDF); };
+        s.onload = function () { resolve(root.MWSign ? root.MWSign.pdf(root.jspdf.jsPDF) : root.jspdf.jsPDF); };
         s.onerror = function () { reject(new Error('Library PDF gagal dimuat')); };
         document.head.appendChild(s);
       });
@@ -430,7 +431,7 @@
       var sg = P.signs.users[S.user.id] || {};
       box.className = '';
       box.innerHTML = '<div class="sign-grid"><div class="sign-preview">' + (sg.img ? '<img id="signImg" src="' + sg.img + '" alt="Tanda tangan">' : '<div class="muted" id="signImg">Belum ada tanda tangan</div>') + '<b>' + esc(sg.name || '') + '</b></div>' +
-        '<div style="display:flex;flex-direction:column;gap:8px"><label class="fleet-fld"><span>Nama di Pass Keluar</span><input class="input" id="signName" value="' + esc(sg.name || '') + '" placeholder="mis. GERALD FREDERICK R. S."></label>' +
+        '<div style="display:flex;flex-direction:column;gap:8px"><label class="fleet-fld"><span>Nama di Pass Keluar</span><input class="input" id="signName" value="' + esc(sg.name || '') + '" placeholder="mis. IRZA RIZKYA A."></label>' +
         '<div class="sign-prof"><label class="fleet-fld"><span>Nama lengkap (BASTB/LHPB/SPB/Denda)</span><input class="input" id="signFull" value="' + esc(sg.full || '') + '" placeholder="mis. nama lengkap sesuai dokumen"></label>' +
         '<label class="fleet-fld"><span>No. ID</span><input class="input mono" id="signNid" value="' + esc(sg.nid || '') + '"></label>' +
         '<label class="fleet-fld"><span>Jabatan</span><input class="input" id="signJab" value="' + esc(sg.jab || '') + '" placeholder="mis. Officer SCM Support &amp; Receiving Jatibarang"></label>' +

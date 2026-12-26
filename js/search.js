@@ -1,3 +1,4 @@
+/*! © 2026 Irza Rizkya Arfrida — Warehouse Web (PT Pertamina EP). Dirancang & dikembangkan oleh Irza Rizkya Arfrida. Kode IRA-WH-2026-7F3K */
 /*
  * Mesin pencarian material.
  * - Ukuran: 3" / 3 IN / 3INCH dianggap sama; 3.1/2 = 3-1/2 = 3 1/2

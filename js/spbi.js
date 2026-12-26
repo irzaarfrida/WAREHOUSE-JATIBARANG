@@ -1,3 +1,4 @@
+/*! © 2026 Irza Rizkya Arfrida — Warehouse Web (PT Pertamina EP). Dirancang & dikembangkan oleh Irza Rizkya Arfrida. Kode IRA-WH-2026-7F3K */
 /*
  * Monitoring BBM & Pelumas SPBI — live stock tangki timbun, SIKA, tren & forecast BBM/pelumas.
  * Aplikasi aslinya (repo spbi-bbm-live-stock) dijalankan di iframe assets/spbi/app.html agar gayanya tidak

@@ -1,3 +1,4 @@
+/*! © 2026 Irza Rizkya Arfrida — Warehouse Web (PT Pertamina EP). Dirancang & dikembangkan oleh Irza Rizkya Arfrida. Kode IRA-WH-2026-7F3K */
 /* Monitoring RKM (Rencana Kebutuhan Material) — RKM ABO & ABI/Project vs realisasi pengeluaran (ZMB51),
  * kecukupan stok (ZMB52 − reservasi MB25 + PO outstanding), rekap unit kerja & alokasi sumur (ABI).
  * Data diambil dari perhitungan Re-Order Point (RopModule.buildYear). */

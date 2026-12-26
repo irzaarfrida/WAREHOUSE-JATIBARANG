@@ -1,3 +1,4 @@
+/*! © 2026 Irza Rizkya Arfrida — Warehouse Web (PT Pertamina EP). Dirancang & dikembangkan oleh Irza Rizkya Arfrida. Kode IRA-WH-2026-7F3K */
 /*
  * Penerimaan Barang (Barang Masuk) — TKO B7-084/PHE52000/2025-S9 Lampiran 3–7.
  *
@@ -277,21 +278,21 @@
         opts.map(function (x) { return '<option' + (x === v ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('') + '</select>';
     }
     function fld(label, html, cls) { return '<label class="fleet-fld' + (cls ? ' ' + cls : '') + '"><span>' + label + '</span>' + html + '</label>'; }
-    // Nilai diterima > Rp 1 Miliar: LHPB diperiksa Gerald & Devy, BASTB (Persediaan) ditandatangani Devy + Vendor
+    // Nilai diterima > Rp 1 Miliar: LHPB diperiksa Irza & Asst Manager, BASTB (Persediaan) ditandatangani Asst Manager + Vendor
     var BIG_LIMIT = 1e9;
     var DEVY = { manual: true, name: '', jab: 'Asst Manager Warehouse Operation Zona 7', nid: '', fungsi: 'SCM' };
     function nonPers(d) { return (d.h || {}).tipe === 'Non Persediaan'; }
     // Susunan penandatangan otomatis:
-    //  Persediaan          : BASTB Seto + Vendor; LHPB Gerald + Seto
-    //  Persediaan > Rp 1 M : BASTB Devy + Vendor; LHPB Gerald + Devy
-    //  Non Persediaan      : BASTB Seto + Vendor; LHPB User (ketik manual) + Seto; cukup Seto yang approve & tanda tangan
+    //  Persediaan          : BASTB SCM Receiving + Vendor; LHPB Irza + SCM Receiving
+    //  Persediaan > Rp 1 M : BASTB Asst Manager + Vendor; LHPB Irza + Asst Manager
+    //  Non Persediaan      : BASTB SCM Receiving + Vendor; LHPB User (ketik manual) + SCM Receiving; cukup SCM Receiving yang approve & tanda tangan
     function modeOf(d) { return nonPers(d) ? 'np' : calc(d).totRc > BIG_LIMIT ? 'big' : 'p'; }
     function syncMode(d) {
       var m = modeOf(d), mig = migrateNp(d);
       if (d.sign.mode === m) return mig;
       if (d.sign.mode == null && d.sign.big != null) { d.sign.mode = d.sign.big ? 'big' : 'p'; delete d.sign.big; if (d.sign.mode === m) return mig; }
       d.sign.mode = m;
-      var ger = profiles().filter(function (p) { return /gerald/i.test(p.name); })[0], G = ger ? { uid: ger.uid } : defaultSlot('other');
+      var ger = profiles().filter(function (p) { return /irza/i.test(p.name); })[0], G = ger ? { uid: ger.uid } : defaultSlot('other');
       SLOTS.forEach(function (sl) { d.sign[sl.k] = defaultSlot(sl.def); });
       if (m === 'big') { d.sign.bastb = clone(DEVY); d.sign.lhpb1 = G; d.sign.lhpb2 = clone(DEVY); }
       if (m === 'np') {
@@ -300,10 +301,10 @@
       }
       return true;
     }
-    // Data lama Non Persediaan (BASTB diisi User): BASTB → Seto, User pindah ke LHPB Pemeriksa 1, slot Gerald dikosongkan
+    // Data lama Non Persediaan (BASTB diisi User): BASTB → SCM Receiving, User pindah ke LHPB Pemeriksa 1, slot Irza dikosongkan
     function migrateNp(d) {
       if (!nonPers(d)) return false;
-      var sg = d.sign, ch = false, ger = profiles().filter(function (p) { return /gerald/i.test(p.name); })[0];
+      var sg = d.sign, ch = false, ger = profiles().filter(function (p) { return /irza/i.test(p.name); })[0];
       if ((sg.bastb || {}).user) {
         var u = sg.bastb;
         sg.bastb = defaultSlot('recv');
@@ -316,7 +317,7 @@
       if (ger) ['spbAppr', 'dendaVer'].forEach(function (k) { if ((sg[k] || {}).uid === ger.uid) { sg[k] = {}; ch = true; } });
       return ch;
     }
-    // Non Persediaan wajib di-approve pejabat BASTB (Seto Agustian / profil Receiving)
+    // Non Persediaan wajib di-approve pejabat BASTB (SCM Receiving / profil Receiving)
     function reqApprover(r) {
       if ((r.h || {}).tipe !== 'Non Persediaan') return null;
       var u = ((r.sign || {}).bastb || {}).uid;
@@ -467,7 +468,7 @@
           '</div><p class="small muted" style="margin:6px 0 0">Jumlah hari kosong = dihitung otomatis (Tgl Penerimaan − Tgl Jatuh Tempo/Delivery Date, hari kalender). Tarif awal 0,1%/hari &amp; maks. 5% — sesuaikan dengan klausul denda OA/RO/PO. Form Denda &amp; Stamp ikut ter-export.</p>') + '</div>' +
         '<div class="card card-pad rcv-sec"><h4 class="section-title">G. Penandatangan</h4>' +
         (d.sign.mode === 'big' ? '<div class="remind-card card-pad" style="margin-bottom:8px">Nilai diterima <b>&gt; Rp 1 Miliar</b> — LHPB diperiksa <b>Owner &amp; pejabat &gt; Rp 1 M</b>, BASTB ditandatangani <b>pejabat &gt; Rp 1 M</b> &amp; Vendor (otomatis, masih bisa diubah).</div>'
-          : d.sign.mode === 'np' ? '<div class="remind-card card-pad" style="margin-bottom:8px"><b>Non Persediaan (Direct Charge)</b> — BASTB: pejabat SCM Receiving &amp; Vendor · LHPB: Pemeriksa 1 <b>User</b> (isi nama, jabatan, fungsi) &amp; Pemeriksa 2 Seto Agustian. Approval cukup oleh <b>Seto Agustian</b>.</div>' : '') +
+          : d.sign.mode === 'np' ? '<div class="remind-card card-pad" style="margin-bottom:8px"><b>Non Persediaan (Direct Charge)</b> — BASTB: pejabat SCM Receiving &amp; Vendor · LHPB: Pemeriksa 1 <b>User</b> (isi nama, jabatan, fungsi) &amp; Pemeriksa 2 SCM Receiving. Approval cukup oleh <b>SCM Receiving</b>.</div>' : '') +
         '<p class="small muted" style="margin-top:0">Pilih dari profil Owner/Co-Owner — tanda tangannya tertempel otomatis setelah orang tersebut approve / ikut tanda tangan. Pilih "Kosong" untuk tanda tangan basah.</p>' +
         ['BASTB', 'LHPB', 'SPB', 'Denda'].map(function (g) {
           return '<div class="rcv-sign-g"><b>' + (g === 'Denda' ? 'Form Denda' : g) + '</b><div class="rcv-slots">' + SLOTS.filter(function (s) { return s.doc === g; }).map(function (s) { return slotHtml(d, s); }).join('') +
@@ -970,7 +971,7 @@
       return K;
     }
 
-    // BASTB tidak ditempel tanda tangan. DRAFT hilang setelah pejabat BASTB (mis. Seto Agustian) approve / tanda tangani;
+    // BASTB tidak ditempel tanda tangan. DRAFT hilang setelah pejabat BASTB (mis. SCM Receiving) approve / tanda tangani;
     // bila penandatangan BASTB diketik manual (User Non Persediaan) cukup pengajuan disetujui.
     function bastbOk(r) {
       if (r.status !== ST.ok) return false;

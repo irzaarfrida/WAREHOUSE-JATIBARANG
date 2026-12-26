@@ -1,3 +1,4 @@
+/*! © 2026 Irza Rizkya Arfrida — Warehouse Web (PT Pertamina EP). Dirancang & dikembangkan oleh Irza Rizkya Arfrida. Kode IRA-WH-2026-7F3K */
 /*
  * Analisa Material — tabel transaksi MB51 (semua movement type) untuk satu material.
  * Filter movement type, plant, SLoc, periode & teks; ringkasan masuk/keluar, rekap per tahun, export Excel.

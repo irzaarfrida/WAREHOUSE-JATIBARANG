@@ -1,3 +1,4 @@
+/*! © 2026 Irza Rizkya Arfrida — Warehouse Web (PT Pertamina EP). Dirancang & dikembangkan oleh Irza Rizkya Arfrida. Kode IRA-WH-2026-7F3K */
 /*
  * Kertas Kerja Pengajuan Release Order / Purchase Order (Word .docx) dari Call Order.
  * Template: assets/docs/kertas-kerja-ro.docx (zip tanpa kompresi, isi {{kode}} sebagai tempat data).
@@ -124,6 +125,14 @@
     var out = groups.map(function (g) { return fillGroup(body, toTpl(g)); }).join(PAGE)
       .replace(/<w:sdtPr>([\s\S]*?)<w:id w:val="\d+"\/>/g, function (m, pre) { return '<w:sdtPr>' + pre + '<w:id w:val="' + (sid++) + '"/>'; });
     doc.data = enc.encode(xml.slice(0, b0) + out + xml.slice(b1));
+    // properti dokumen (File → Properties): pembuat & kode tanda
+    var core = files.filter(function (f) { return f.name === 'docProps/core.xml'; })[0], SG = root.MWSign;
+    if (core && SG) {
+      var cx = dec.decode(core.data).replace(/<dc:creator>[^<]*<\/dc:creator>/, '<dc:creator>' + SG.author + '</dc:creator>')
+        .replace(/<cp:lastModifiedBy>[^<]*<\/cp:lastModifiedBy>/, '<cp:lastModifiedBy>' + SG.author + '</cp:lastModifiedBy>');
+      if (cx.indexOf('<cp:keywords>') < 0) cx = cx.replace('</cp:coreProperties>', '<cp:keywords>' + SG.code + '</cp:keywords></cp:coreProperties>');
+      core.data = enc.encode(cx);
+    }
     var blob = writeZip(files);
     var a = document.createElement('a');
     a.href = URL.createObjectURL(blob); a.download = fileName; document.body.appendChild(a); a.click();
@@ -237,10 +246,10 @@
   }
   // PDF file sungguhan (A4): halaman kertas kerja digambar ke kanvas lalu dipotong per halaman di batas baris tabel
   function loadJsPDF() {
-    if (root.jspdf) return Promise.resolve(root.jspdf.jsPDF);
+    if (root.jspdf) return Promise.resolve(root.MWSign ? root.MWSign.pdf(root.jspdf.jsPDF) : root.jspdf.jsPDF);
     return new Promise(function (resolve, reject) {
       var s = document.createElement('script'); s.src = 'vendor/jspdf.umd.min.js';
-      s.onload = function () { resolve(root.jspdf.jsPDF); }; s.onerror = function () { reject(new Error('Library PDF gagal dimuat')); };
+      s.onload = function () { resolve(root.MWSign ? root.MWSign.pdf(root.jspdf.jsPDF) : root.jspdf.jsPDF); }; s.onerror = function () { reject(new Error('Library PDF gagal dimuat')); };
       document.head.appendChild(s);
     });
   }

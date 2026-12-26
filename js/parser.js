@@ -1,3 +1,4 @@
+/*! © 2026 Irza Rizkya Arfrida — Warehouse Web (PT Pertamina EP). Dirancang & dikembangkan oleh Irza Rizkya Arfrida. Kode IRA-WH-2026-7F3K */
 /*
  * Parser file Excel SAP (MB52 / ZMB52, ME3N, MB51).
  * Dipakai di Web Worker (worker.js) maupun di halaman utama (fallback).

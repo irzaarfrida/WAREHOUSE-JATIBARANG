@@ -1,3 +1,4 @@
+/*! © 2026 Irza Rizkya Arfrida — Warehouse Web (PT Pertamina EP). Dirancang & dikembangkan oleh Irza Rizkya Arfrida. Kode IRA-WH-2026-7F3K */
 /*
  * Atur menu sidebar: sembunyikan / tampilkan, urutkan, pindah grup & ganti nama grup.
  * Berlaku untuk semua pengguna — disimpan terenkripsi di data/menu.js:

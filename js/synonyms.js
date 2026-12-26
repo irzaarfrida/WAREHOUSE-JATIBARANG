@@ -1,3 +1,4 @@
+/*! © 2026 Irza Rizkya Arfrida — Warehouse Web (PT Pertamina EP). Dirancang & dikembangkan oleh Irza Rizkya Arfrida. Kode IRA-WH-2026-7F3K */
 /*
  * Kamus sinonim pencarian (Indonesia ↔ Inggris ↔ singkatan/rumus kimia).
  * Satu baris = satu kelompok istilah yang dianggap sama.

@@ -1,3 +1,4 @@
+/*! © 2026 Irza Rizkya Arfrida — Warehouse Web (PT Pertamina EP). Dirancang & dikembangkan oleh Irza Rizkya Arfrida. Kode IRA-WH-2026-7F3K */
 /*
  * Penerimaan Material dari GR (Material Stok / Material Direct Charge).
  * Upload PDF GR SAP → SP3, Pakta Integritas, LHPB, BASTB (cetak / simpan PDF).

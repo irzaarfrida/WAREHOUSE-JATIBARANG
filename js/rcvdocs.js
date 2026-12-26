@@ -1,3 +1,4 @@
+/*! © 2026 Irza Rizkya Arfrida — Warehouse Web (PT Pertamina EP). Dirancang & dikembangkan oleh Irza Rizkya Arfrida. Kode IRA-WH-2026-7F3K */
 /*
  * Dokumen penerimaan dari GR: SP3, Pakta Integritas, LHPB, BASTB (HTML A4 siap cetak / simpan PDF).
  * Input d = { type:'stok'|'dc', fungsi, g (hasil GR.read), items, denda, sp3:{…}, lhpbNo, lhpb:{…}, bastbDocs, sign:{…} }

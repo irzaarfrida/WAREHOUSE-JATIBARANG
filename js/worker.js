@@ -1,3 +1,4 @@
+/*! © 2026 Irza Rizkya Arfrida — Warehouse Web (PT Pertamina EP). Dirancang & dikembangkan oleh Irza Rizkya Arfrida. Kode IRA-WH-2026-7F3K */
 /* Web Worker: membaca file Excel di background supaya tampilan tidak macet */
 importScripts('../vendor/xlsx.full.min.js', 'parser.js' + (self.location.search || ''));
 

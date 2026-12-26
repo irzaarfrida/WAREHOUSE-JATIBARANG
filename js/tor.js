@@ -1,3 +1,4 @@
+/*! © 2026 Irza Rizkya Arfrida — Warehouse Web (PT Pertamina EP). Dirancang & dikembangkan oleh Irza Rizkya Arfrida. Kode IRA-WH-2026-7F3K */
 /*
  * Dashboard TOR & MP/P — Inventory Turn Over Ratio dan Material Persediaan per Produksi (US$/BOE).
  * Aplikasi aslinya (repo dashboard-tor-mpp) dijalankan di iframe assets/tor/app.html.

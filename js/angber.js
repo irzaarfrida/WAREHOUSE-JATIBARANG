@@ -1,3 +1,4 @@
+/*! © 2026 Irza Rizkya Arfrida — Warehouse Web (PT Pertamina EP). Dirancang & dikembangkan oleh Irza Rizkya Arfrida. Kode IRA-WH-2026-7F3K */
 /*
  * Monitoring Kontrak Angber (sewa alat & angkutan berat) — digabung dari aplikasi monitoring-kontrak-angber.
  * Data kontrak, tarif & pemakaian disimpan terenkripsi di data/angber.js: { master: {kontrak, tarif}, pakai: {info, rows} }.

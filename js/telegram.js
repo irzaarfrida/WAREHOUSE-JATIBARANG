@@ -1,3 +1,4 @@
+/*! © 2026 Irza Rizkya Arfrida — Warehouse Web (PT Pertamina EP). Dirancang & dikembangkan oleh Irza Rizkya Arfrida. Kode IRA-WH-2026-7F3K */
 /*
  * Notifikasi Telegram — bot mengirim info material KRITIS (Re-Order Point W202, General Material).
  * Website statis (tanpa server): pengecekan berjalan di browser setiap kali data dimuat / diupload oleh akun

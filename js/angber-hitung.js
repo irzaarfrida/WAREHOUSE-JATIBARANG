@@ -1,3 +1,4 @@
+/*! © 2026 Irza Rizkya Arfrida — Warehouse Web (PT Pertamina EP). Dirancang & dikembangkan oleh Irza Rizkya Arfrida. Kode IRA-WH-2026-7F3K */
 /*
  * Logika perhitungan pemakaian kontrak (tanpa DOM), dipakai browser dan tes Node.
  * Baris pemakaian: [tanggal 'YYYY-MM-DD', sumber, fungsi, jenis, range, qty]

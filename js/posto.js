@@ -1,3 +1,4 @@
+/*! © 2026 Irza Rizkya Arfrida — Warehouse Web (PT Pertamina EP). Dirancang & dikembangkan oleh Irza Rizkya Arfrida. Kode IRA-WH-2026-7F3K */
 /*
  * Riwayat POSTO W202 — PO Stock Transport Order masuk & keluar Jatibarang.
  * Sumber: detail transaksi ZMB51 (sudah ada di website), plant W202:

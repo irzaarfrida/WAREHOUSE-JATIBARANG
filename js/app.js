@@ -1,3 +1,4 @@
+/*! © 2026 Irza Rizkya Arfrida — Warehouse Web (PT Pertamina EP). Dirancang & dikembangkan oleh Irza Rizkya Arfrida. Kode IRA-WH-2026-7F3K */
 /*
  * Call Order Jatibarang — aplikasi utama (tampilan & interaksi)
  */
@@ -51,7 +52,8 @@
   };
 
   // Repo GitHub tempat data website disimpan (bisa diganti di Pengaturan)
-  var APP_VERSION = '20261226e'; // samakan dengan ?v= di index.html setiap rilis
+  var APP_VERSION = '20261226g'; // samakan dengan ?v= di index.html setiap rilis
+  window.APP_VERSION = APP_VERSION;
   var DEFAULT_REPO = 'irzaarfrida/WAREHOUSE-JATIBARANG';
   var GH_BRANCH = 'main';
   var RECENT_MS = 15 * 60 * 1000;

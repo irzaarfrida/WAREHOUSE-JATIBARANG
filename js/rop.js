@@ -1,3 +1,4 @@
+/*! © 2026 Irza Rizkya Arfrida — Warehouse Web (PT Pertamina EP). Dirancang & dikembangkan oleh Irza Rizkya Arfrida. Kode IRA-WH-2026-7F3K */
 /*
  * Re-Order Point W202 — versi web dari "Dashboard_ROP_Material_W202.xlsx".
  * - Material rutin W202 (fast moving tier 1/2): Safety Stock, ROP/Min, Max, status KRITIS / RE-ORDER / MENUNGGU PO / AMAN,

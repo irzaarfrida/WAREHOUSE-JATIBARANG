@@ -1,3 +1,4 @@
+/*! © 2026 Irza Rizkya Arfrida — Warehouse Web (PT Pertamina EP). Dirancang & dikembangkan oleh Irza Rizkya Arfrida. Kode IRA-WH-2026-7F3K */
 /*
  * Pembaca file Excel (.xlsx) tanpa library: membuka zip dengan DecompressionStream
  * lalu membaca sheet "Input Timesheet" dan "Input Surat Jalan".

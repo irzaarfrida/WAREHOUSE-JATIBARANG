@@ -1,13 +1,14 @@
+/*! © 2026 Irza Rizkya Arfrida — Warehouse Web (PT Pertamina EP). Dirancang & dikembangkan oleh Irza Rizkya Arfrida. Kode IRA-WH-2026-7F3K */
 /*
  * Pengembalian Material & Penitipan Material Direct Charge (DC).
  *
  * 1. BA Pengembalian Material — TKO B7-044/PHE52000/2022-S9 Rev.1 (Lampiran 4: Berita Acara Serah Terima &
  *    Point of Agreement + Daftar Material). Jenis: Ex Operation, Ex Project, Ex Drilling.
- *    Diisi Fungsi Warehouse → approval Gerald atau Seto → tanda tangan yang approve tertempel otomatis.
+ *    Diisi Fungsi Warehouse → approval Irza atau SCM Receiving → tanda tangan yang approve tertempel otomatis.
  *    GR Slip tidak dibuat (dari SAP).
  * 2. BA Penitipan Material Direct Charge — Memo VP SCM No. 2230/PHR17000/2025-S9.
- *    Dari User (Pihak Pertama) ke SCM Receiving (Pihak Kedua = Seto Agustian). Approval Seto (Owner Gerald juga bisa),
- *    tanda tangan yang tertempel selalu Seto (jobdesc Receiving). Memo 2230 otomatis dilampirkan di PDF.
+ *    Dari User (Pihak Pertama) ke SCM Receiving (Pihak Kedua = SCM Receiving). Approval SCM Receiving (Owner Irza juga bisa),
+ *    tanda tangan yang tertempel selalu SCM Receiving (jobdesc Receiving). Memo 2230 otomatis dilampirkan di PDF.
  *    Masa penitipan maks. 3 bulan (+ perpanjangan 1 bulan) dipantau di Riwayat.
  *
  * Data: data/kembali.js (terenkripsi): { seq: {ret, dc}, list } · lampiran memo User: data/kembali/<id>-memo.js
@@ -100,7 +101,7 @@
       return Object.keys(U).map(function (uid) { var u = U[uid]; return { uid: uid, name: u.full || titleCase(u.name), jab: u.jab || '', nid: u.nid || '', fungsi: u.fungsi || '', img: u.img, short: u.name }; });
     }
     function profile(uid) { return profiles().filter(function (p) { return p.uid === uid; })[0] || null; }
-    // SCM Receiving (Seto Agustian) — profil yang jabatannya mengandung "Receiving"
+    // SCM Receiving (SCM Receiving) — profil yang jabatannya mengandung "Receiving"
     function recvProfile() { return profiles().filter(function (p) { return /receiv/i.test(p.jab); })[0] || null; }
     function recvUid() { var p = recvProfile(); return p ? p.uid : null; }
     function canApproveRec(r) {
@@ -925,6 +926,7 @@
           if (f && f.b64) { var bin = atob(f.b64), u8 = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i); await attach(u8, 'Lampiran 2. Memo Permohonan Penitipan' + (r.h.memoUser ? ' No. ' + r.h.memoUser : '')); }
         } catch (e) { warn.push('Memo User gagal dilampirkan: ' + e.message); }
       }
+      if (root.MWSign) root.MWSign.pdfLib(out);
       return { bytes: await out.save(), warn: warn };
     }
     function fileBase(r) { return (r.kind === 'dc' ? 'BA_Penitipan_DC_' : 'BA_Pengembalian_') + String((r.no && r.no.no) || 'DRAFT').replace(/[\/\\\s]+/g, '_'); }

@@ -1,3 +1,4 @@
+/*! © 2026 Irza Rizkya Arfrida — Warehouse Web (PT Pertamina EP). Dirancang & dikembangkan oleh Irza Rizkya Arfrida. Kode IRA-WH-2026-7F3K */
 /*
  * Export Call Order ke Excel, mengikuti template "Call Order - Field Jatibarang - To MIM":
  *   Sheet "Call <Bulan>" : No | Material | Material Description | Uom | Data SAP dd.mm | Stock Aktual |
@@ -19,11 +20,11 @@
   var TOTAL_FILL = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFD9D9D9' } };
 
   function loadExcelJS() {
-    if (root.ExcelJS) return Promise.resolve(root.ExcelJS);
+    if (root.ExcelJS) return Promise.resolve(root.MWSign ? root.MWSign.xlsx(root.ExcelJS) : root.ExcelJS);
     return new Promise(function (resolve, reject) {
       var s = document.createElement('script');
       s.src = 'vendor/exceljs.min.js';
-      s.onload = function () { resolve(root.ExcelJS); };
+      s.onload = function () { resolve(root.MWSign ? root.MWSign.xlsx(root.ExcelJS) : root.ExcelJS); };
       s.onerror = function () { reject(new Error('Library ExcelJS gagal dimuat')); };
       document.head.appendChild(s);
     });
@@ -174,7 +175,6 @@
   function exportCallOrder(co) {
     return loadExcelJS().then(function (ExcelJS) {
       var wb = new ExcelJS.Workbook();
-      wb.creator = 'Material Warehouse';
       wb.created = new Date();
       if (co.roGroups.length || !co.bauGroups.length) sheetCall(wb, co);
       if (co.bauGroups.length) sheetBAU(wb, co);

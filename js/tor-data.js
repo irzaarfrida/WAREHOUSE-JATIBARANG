@@ -1,3 +1,4 @@
+/*! © 2026 Irza Rizkya Arfrida — Warehouse Web (PT Pertamina EP). Dirancang & dikembangkan oleh Irza Rizkya Arfrida. Kode IRA-WH-2026-7F3K */
 /*
  * TOR & MP/P — pembaca file dari kotak "Upload / update database":
  *   - MC.9 (Material Analysis: Stock) → nilai persediaan akhir, issued & received per bulan

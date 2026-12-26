@@ -1,3 +1,4 @@
+/*! © 2026 Irza Rizkya Arfrida — Warehouse Web (PT Pertamina EP). Dirancang & dikembangkan oleh Irza Rizkya Arfrida. Kode IRA-WH-2026-7F3K */
 /*
  * Ilustrasi halaman login (vektor orisinal): langit siang, kilang dengan cerobong
  * merah-putih, tangki kubah & pipe rack, serta pekerja ber-coverall merah-biru.
