@@ -51,7 +51,7 @@
   };
 
   // Repo GitHub tempat data website disimpan (bisa diganti di Pengaturan)
-  var APP_VERSION = '20261217a'; // samakan dengan ?v= di index.html setiap rilis
+  var APP_VERSION = '20261226a'; // samakan dengan ?v= di index.html setiap rilis
   var DEFAULT_REPO = 'irzaarfrida/WAREHOUSE-JATIBARANG';
   var GH_BRANCH = 'main';
   var RECENT_MS = 15 * 60 * 1000;
@@ -329,6 +329,7 @@
     pengaturan: ['Pengaturan', 'Akun, pengguna, koneksi GitHub, Field & kode plant'],
     riwayat: ['Riwayat Order ke MIM', 'Kertas kerja RO yang sudah disetujui (di-download), lengkap dengan tanggal, status & kertas kerjanya'],
     rop: ['Notifikasi Re-Order Point W202', 'General Material · D&P (Drilling & Production) · Chemical · OCTG — Kritis, Re-order, Menunggu PO'],
+    rkm: ['Monitoring RKM', 'RKM ABO & ABI / Project vs realisasi pengeluaran, kecukupan stok, rekap unit kerja & alokasi sumur'],
     'rop-cek': ['Analisis Pergerakan Material', 'Pilih material → safety stock, ROP/Min, Max, RKM, kontrak, PO, pergerakan & aging'],
     wpnb: ['Monitoring WPNB Logistik', 'Rencana kerja & anggaran (WP&B) Logistik Field Jatibarang — realisasi, item yang sudah dibeli & laporan'],
     tko: ['TKO & Referensi Warehouse', 'Tata Kerja, Pedoman & SOP — preview langsung atau download PDF'],
@@ -421,6 +422,7 @@
     else if (r.name === 'tko') renderDocs();
     else if (r.name === 'rop') ropMod().renderNotif(view);
     else if (r.name === 'rop-cek') ropMod().renderCek(view, r.arg || null);
+    else if (r.name === 'rkm') rkmMod().render(view);
     else if (r.name === 'wpnb') wpnbMod().render(view, r.arg || '');
     else if (r.name === 'pass') passMod().render();
     else if (r.name === 'terima') { location.replace('#/terima-gr'); return; }
@@ -1729,7 +1731,7 @@
       // basis movement type (291/949/351 + pembatalan) dari detail transaksi ZMB51
       det: function () { return S.det && S.det.data; },
       loadDet: loadDet,
-      rerender: function () { refreshRopNav(); var n = currentRoute().name; if (n === 'rop' || n === 'rop-cek') render(); },
+      rerender: function () { refreshRopNav(); var n = currentRoute().name; if (n === 'rop' || n === 'rop-cek' || n === 'rkm') render(); },
       refreshNav: function () { refreshRopNav(); },
       canSetBasis: function () { return isOwner() && !isLihat(); },
       canAdjust: function () { return isOwner() && !isLihat(); },
@@ -1816,6 +1818,20 @@
     return Posto;
   }
   var Tor = null;
+  var Rkm = null;
+  function rkmMod() {
+    if (!Rkm) Rkm = window.RkmModule({
+      S: S, esc: esc, toast: toast, rop: ropMod, route: function () { return currentRoute().name; },
+      loadExcel: function () { return Exporter.loadExcelJS(); },
+      canOrder: function () { return !isLihat() && canWarehouse(); },
+      addOrder: function (m, qty) {
+        if (!S.idx || !S.idx.mats.has(m)) { toast('Material ' + m + ' belum ada di data SAP website', true); return; }
+        setRO(m, true); var it = item(m, true); it.ro.qty = qty; saveCart();
+        toast('Masuk Call Order (RO): ' + m + ' · qty ' + qty + ' (kekurangan sisa RKM)');
+      }
+    });
+    return Rkm;
+  }
   function torMod() {
     if (!Tor) Tor = window.TorModule({
       esc: esc, pass: passMod, toast: toast, ver: APP_VERSION, key: function () { return S.key; }, route: function () { return currentRoute().name; },
@@ -2232,7 +2248,7 @@
         extra: '<div class="small muted" style="margin-top:8px">MP/P = rata-rata nilai persediaan (US$) ÷ total produksi BOE dalam jendela bergulir. Produksi juga bisa diketik langsung di menu <a href="#/tor">TOR &amp; MP/P</a> → Update data bulanan.</div>' }) +
       card({ rem: R.rkm, tc: 'RKM', title: 'Rencana Kebutuhan Material ' + homeName(), freq: 'Setahun sekali', freqCls: 'ro', file: 'RKM_' + (now.getMonth() >= 9 ? now.getFullYear() + 1 : now.getFullYear()),
         steps: ['Kumpulkan RKM tahun berjalan dari unit kerja (biasanya awal tahun / akhir tahun sebelumnya).',
-          'Isi template: <b>Kode Material</b>, <b>Tahun</b>, <b>RKM Q1–Q4</b> (qty per quartal), <b>Unit Kerja Pengusul</b>. 1 baris = 1 usulan; boleh lebih dari 1 baris per material (dijumlahkan).',
+          'Isi template: <b>Kode Material</b>, <b>Tahun</b>, <b>Jenis RKM</b> (ABO = operasi, ABI = investasi / project), <b>RKM Q1–Q4</b> (qty per quartal), <b>Unit Kerja Pengusul</b>, dan untuk ABI <b>Sumur / Pekerjaan</b> tempat material dialokasikan. 1 baris = 1 usulan; boleh lebih dari 1 baris per material (dijumlahkan). ABO & ABI juga boleh di sheet terpisah (nama sheet mengandung "ABO" / "ABI").',
           'Bila hanya ada total setahun, isi kolom <b>Total RKM</b> saja (dibagi rata ke 4 quartal).',
           'Upload di kotak upload di atas — cukup 1x setahun; upload ulang bila ada revisi RKM.'],
         extra: '<div style="margin-top:8px"><a class="btn sm" href="assets/rop/template-rkm.xlsx" download>⬇ Download template RKM (.xlsx)</a></div><div class="small muted" style="margin-top:6px">Dipakai di Re-Order Point: RKM vs realisasi per quartal, sisa RKM belum diambil.</div>' }) +

@@ -468,13 +468,22 @@
     var c = {
       m: f(/^(kode material|material|kimap|kode kimap|material number)$/), d: f(/^(deskripsi|material description|short text|deskripsi material|nama material)$/),
       year: f(/^(tahun|year|tahun rkm)$/), total: f(/^(total rkm|total|rkm|qty rkm|jumlah rkm|kebutuhan|total kebutuhan)$/),
-      u: f(/^(satuan|uom|unit|base unit of measure)$/), uk: f(/^(unit kerja pengusul|unit kerja|pengusul|fungsi|user)$/), q: q
+      u: f(/^(satuan|uom|unit|base unit of measure)$/), uk: f(/^(unit kerja pengusul|unit kerja|pengusul|fungsi|user)$/), q: q,
+      // jenis anggaran: ABO (operasi) atau ABI / Project (investasi); sumur/pekerjaan tempat material ABI dialokasikan
+      jenis: f(/^(jenis rkm|jenis rkm \(abo ?\/ ?abi\)|jenis anggaran|anggaran|kategori rkm|tipe rkm|jenis|abo ?\/ ?abi|abi ?\/ ?abo|kategori anggaran)$/),
+      sumur: f(/^(sumur ?\/ ?pekerjaan|sumur \/ pekerjaan \(abi\)|sumur|nama sumur|well|lokasi sumur|pekerjaan|nama pekerjaan|pekerjaan sumur|alokasi|alokasi sumur|proyek|project|nama proyek|nama project)$/)
     };
     var hasQ = q.some(function (x) { return x >= 0; });
     var looksRkm = hasQ || h.some(function (x) { return /rkm|rencana kebutuhan/.test(x); });
     return c.m >= 0 && (hasQ || c.total >= 0) && looksRkm ? c : null;
   }
-  function extractRKM(rows, hr, c, defYear) {
+  function rkmJenis(v, def) {
+    var t = String(v || '').toLowerCase();
+    if (/abi|project|proyek|investasi|capex/.test(t)) return 'ABI';
+    if (/abo|operasi|opex|rutin/.test(t)) return 'ABO';
+    return def || 'ABO';
+  }
+  function extractRKM(rows, hr, c, defYear, defJenis) {
     var out = [];
     for (var i = hr + 1; i < rows.length; i++) {
       var r = rows[i] || [], m = str(r[c.m]);
@@ -484,9 +493,10 @@
       if (!tot && c.total >= 0) { tot = num(r[c.total]); }
       if (!(tot > 0)) continue;
       var y = c.year >= 0 ? parseInt(str(r[c.year]), 10) : NaN;
-      out.push({ m: m.toUpperCase(), d: c.d >= 0 ? str(r[c.d]) : '', year: y > 2000 ? y : defYear, q: q, total: tot, u: c.u >= 0 ? str(r[c.u]) : '', uk: c.uk >= 0 ? str(r[c.uk]) : '' });
+      var sm = c.sumur >= 0 ? str(r[c.sumur]) : '';
+      out.push({ m: m.toUpperCase(), d: c.d >= 0 ? str(r[c.d]) : '', year: y > 2000 ? y : defYear, q: q, total: tot, u: c.u >= 0 ? str(r[c.u]) : '', uk: c.uk >= 0 ? str(r[c.uk]) : '',
+        jenis: rkmJenis(c.jenis >= 0 ? r[c.jenis] : '', sm && !defJenis ? 'ABI' : defJenis), sumur: sm });
     }
-    if (!out.length) throw new Error('File RKM tidak berisi baris dengan qty RKM > 0.');
     return { type: 'rkm', rows: out };
   }
 
@@ -494,16 +504,25 @@
     var data = new Uint8Array(buf);
     var wb0 = XLSX.read(data, { type: 'array', sheetRows: 12 });
     var fb = lastModified ? new Date(lastModified).toISOString().slice(0, 10) : null;
+    // RKM: semua sheet yang berformat RKM digabung (mis. sheet "RKM ABO" + "RKM ABI"); jenis default dari nama sheet
+    var rkAll = [], rkFound = false;
     for (var ki = 0; ki < wb0.SheetNames.length; ki++) {
       var kr0 = sheetRows(XLSX, wb0.Sheets[wb0.SheetNames[ki]]);
       for (var kh = 0; kh < kr0.length; kh++) {
         var kc = rkmCols(kr0[kh]);
         if (!kc) continue;
-        var wbk = XLSX.read(data, { type: 'array', sheets: [wb0.SheetNames[ki]], dense: true });
+        rkFound = true;
+        var shn = wb0.SheetNames[ki], wbk = XLSX.read(data, { type: 'array', sheets: [shn], dense: true });
         var ym = String(name || '').match(/(20\d{2})/), nowY = new Date().getFullYear();
         var defY = ym ? +ym[1] : (new Date().getMonth() >= 9 ? nowY + 1 : nowY);
-        return { name: name, date: guessDate(name, fb), parts: [extractRKM(sheetRows(XLSX, wbk.Sheets[wb0.SheetNames[ki]]), kh, kc, defY)] };
+        var defJ = /abi|project|proyek|investasi/i.test(shn) ? 'ABI' : /abo|operasi/i.test(shn) ? 'ABO' : '';
+        rkAll = rkAll.concat(extractRKM(sheetRows(XLSX, wbk.Sheets[shn]), kh, kc, defY, defJ).rows);
+        break;
       }
+    }
+    if (rkFound) {
+      if (!rkAll.length) throw new Error('File RKM tidak berisi baris dengan qty RKM > 0.');
+      return { name: name, date: guessDate(name, fb), parts: [{ type: 'rkm', rows: rkAll }] };
     }
     for (var bi = 0; bi < wb0.SheetNames.length; bi++) {
       var br0 = sheetRows(XLSX, wb0.Sheets[wb0.SheetNames[bi]]);

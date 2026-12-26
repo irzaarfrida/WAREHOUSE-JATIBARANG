@@ -137,7 +137,8 @@
       } else if (p.type === 'rkm') {
         ds.rkm = { date: parsed.date, file: parsed.name, rows: p.rows };
         var yR = {}; p.rows.forEach(function (x) { yR[x.year] = (yR[x.year] || 0) + 1; });
-        notes.push('RKM: ' + p.rows.length + ' baris usulan (' + Object.keys(yR).sort().map(function (k) { return 'tahun ' + k + ': ' + yR[k]; }).join(', ') + ', ' + Object.keys(p.rows.reduce(function (a, x) { a[x.m] = 1; return a; }, {})).length + ' material). Dipakai di Re-Order Point: RKM vs realisasi.');
+        var nAbi = p.rows.filter(function (x) { return x.jenis === 'ABI'; }).length;
+        notes.push('RKM: ' + p.rows.length + ' baris usulan (ABO ' + (p.rows.length - nAbi) + ', ABI/Project ' + nAbi + '; ' + Object.keys(yR).sort().map(function (k) { return 'tahun ' + k + ': ' + yR[k]; }).join(', ') + ', ' + Object.keys(p.rows.reduce(function (a, x) { a[x.m] = 1; return a; }, {})).length + ' material). Dipakai di Re-Order Point: RKM vs realisasi.');
       } else if (p.type === 'mb25') {
         ds.mb25 = { date: parsed.date, file: parsed.name, rows: p.rows };
         var pl25 = {}; p.rows.forEach(function (x) { pl25[x.plant || '-'] = (pl25[x.plant || '-'] || 0) + 1; });
