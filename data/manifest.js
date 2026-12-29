@@ -1,7 +1,7 @@
-/* Daftar versi data SAP (maks. 3 versi per jenis). Diperbarui 2026-12-29T07:00:46.103Z */
+/* Daftar versi data SAP (maks. 3 versi per jenis). Diperbarui 2026-12-29T07:02:57.368Z */
 window.MW_MANIFEST = {
  "v": 2,
- "updatedAt": "2026-12-29T07:00:46.103Z",
+ "updatedAt": "2026-12-29T07:02:57.368Z",
  "versions": {
   "stock": [
    {
@@ -84,9 +84,9 @@ window.MW_MANIFEST = {
   ],
   "mb51": [
    {
-    "id": "mb51-2026-12-29-my8cvdgr",
+    "id": "mb51-2026-12-29-my8d02mw",
     "date": "2026-12-29",
-    "uploadedAt": "2026-12-29T06:59:18.127Z",
+    "uploadedAt": "2026-12-29T07:02:57.369Z",
     "by": "demarseska",
     "files": [
      "12.29_ZMB51.XLSX"
@@ -95,7 +95,7 @@ window.MW_MANIFEST = {
      "materials": 2,
      "min": "2021-01-14",
      "max": "2026-12-29",
-     "det": 1179
+     "det": 1210
     }
    },
    {
