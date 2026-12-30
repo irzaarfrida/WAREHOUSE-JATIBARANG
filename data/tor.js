@@ -1,0 +1,2 @@
+/* Dashboard TOR & MP/P — TERENKRIPSI */
+window.MW_TOR = "MWK1.owkktTaIu+SGFJo98vfOjNJigWroLwbly3LbQp0Rdbeo//b4urBtbqe17a1e4mcWfBQgGrMBt0aDJ+klnu6WU9fne82U389y6P6R0iGoCPK6EcHtsbdFgXIXr5OvgO8nPDP/3594m2h9O/Gt7DrRw1n87nn5WQXdsuvrL1+ya6CH0wkZDsvq34BjgWNJf18ZG2BPSQ0328dBKd79LwQ/cTDFQwHrAqvucg==";
