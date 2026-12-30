@@ -52,7 +52,7 @@
   };
 
   // Repo GitHub tempat data website disimpan (bisa diganti di Pengaturan)
-  var APP_VERSION = '20261226h'; // samakan dengan ?v= di index.html setiap rilis
+  var APP_VERSION = '20261226i'; // samakan dengan ?v= di index.html setiap rilis
   window.APP_VERSION = APP_VERSION;
   var DEFAULT_REPO = 'irzaarfrida/WAREHOUSE-JATIBARANG';
   var GH_BRANCH = 'main';
