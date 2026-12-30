@@ -864,7 +864,7 @@
       ['basis', 'Basis pemakaian', 'sel'], ['avg', 'Rata-rata pemakaian / bulan (G)', 'n'], ['sd', 'Std dev bulanan (H)', 'n'],
       ['sf', 'Safety factor (SF)', 'n'], ['dt', 'Delivery time (HK)', 'n'], ['op', 'Waktu order point (HK)', 'n'], ['maxM', 'Max = ROP + … bulan pemakaian', 'n'],
       ['ss', 'Safety stock (langsung)', 'n'], ['rop', 'ROP / Min (langsung)', 'n'], ['max', 'Max (langsung)', 'n'], ['maxNote', 'Catatan Max (tampil di bawah angka Max)', 't'],
-      ['lot', 'Kelipatan order (MOQ / per pack)', 'n'], ['qty', 'Qty to be order (langsung)', 'n']
+      ['lot', 'MOQ / kelipatan order (opsional)', 'n'], ['qty', 'Qty to be order (langsung, opsional)', 'n']
     ];
     function adjBtn(r, isSB) {
       var can = !!(ctx.canAdjust && ctx.canAdjust());
@@ -889,11 +889,12 @@
         '<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center"><h4 class="section-title" style="margin:0">✎ Adjust perhitungan — ' + esc(r.m) + '</h4>' +
         (r.adj ? '<span class="small muted">Disesuaikan' + (a.by ? ' oleh <b>' + esc(a.by) + '</b>' : '') + (a.at ? ' · ' + fd(String(a.at).slice(0, 10)) : '') + '</span>' : '<span class="small muted">Belum ada penyesuaian — semua memakai rumus otomatis</span>') + '</div>' +
         '<p class="small muted" style="margin:6px 0 10px">Kosongkan kolom untuk memakai nilai otomatis (tertulis di dalam kolom). Isi <b>parameter</b> agar Safety Stock, ROP, Max dan Qty dihitung ulang dengan rumus, atau isi kolom <b>(langsung)</b> untuk menimpa hasilnya. Penyesuaian berlaku untuk semua pengguna dan ikut ke Notifikasi Re-Order Point.</p>' +
-        grp('1. Parameter pemakaian', ['basis', 'avg', 'sd']) + grp('2. Parameter lead time &amp; stok', ['sf', 'dt', 'op', 'maxM']) + grp('3. Timpa hasil langsung (opsional)', ['ss', 'rop', 'max', 'maxNote']) + grp('4. Quantity to be order', ['lot', 'qty']) +
+        grp('1. Parameter pemakaian', ['basis', 'avg', 'sd']) + grp('2. Parameter lead time &amp; stok', ['sf', 'dt', 'op', 'maxM']) + grp('3. Timpa hasil langsung (opsional)', ['ss', 'rop', 'max', 'maxNote']) + grp('4. Quantity to be order (opsional)', ['lot', 'qty']) +
+        '<p class="small muted" style="margin:6px 0 12px"><b>MOQ (Minimum Order Quantity)</b> = jumlah pesanan minimum / kelipatan yang <b>diwajibkan vendor atau kontrak</b> (mis. per pallet, drum, karton). Isi <b>hanya bila material memang mengharuskan minimal order</b> — qty to be order hasil rumus akan dibulatkan ke atas ke kelipatan MOQ. Kosongkan bila tidak ada ketentuan tsb. <b>Qty to be order (langsung)</b> juga opsional: isi untuk menimpa qty hasil rumus, kosongkan untuk memakai rumus.</p>' +
         '<div class="adj-g"><div class="adj-grid">' + (r.sb ? '' :
         '<label class="adj-f"><span>Masuk notifikasi (fast moving)</span><select class="input sm" data-adj="fm"' + dis + '><option value="">Otomatis (' + esc(r._b.tier || 'NON-FM') + ')</option><option value="ya"' + (a.fm === 'ya' ? ' selected' : '') + '>Paksa masuk notifikasi</option><option value="tidak"' + (a.fm === 'tidak' ? ' selected' : '') + '>Keluarkan dari notifikasi</option></select></label>' +
         '<label class="adj-f" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" data-adj="noCap"' + (a.noCap ? ' checked' : '') + dis + '> <span>Abaikan batas sisa nilai kontrak</span></label>') +
-        '<label class="adj-f" style="grid-column:1/-1"><span>Alasan / catatan penyesuaian</span><input class="input sm" data-adj="note" value="' + esc(a.note || '') + '" placeholder="mis. pemakaian proyek X sudah selesai, kontrak MOQ 10 pcs"' + dis + '></label></div></div>' +
+        '<label class="adj-f" style="grid-column:1/-1"><span>Alasan / catatan penyesuaian</span><input class="input sm" data-adj="note" value="' + esc(a.note || '') + '" placeholder="mis. pemakaian proyek X sudah selesai, kontrak mewajibkan MOQ 10 pcs"' + dis + '></label></div></div>' +
         '<div id="adjPrev"></div>' +
         (can ? '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn primary sm" id="adjSave">Simpan penyesuaian</button>' + (r.adj ? '<button class="btn sm danger" id="adjDel">Hapus penyesuaian (kembali otomatis)</button>' : '') + '<button class="btn sm" id="adjClose">Tutup</button></div>' : '<div style="margin-top:10px"><button class="btn sm" id="adjClose">Tutup</button></div>') +
         '<details style="margin-top:12px" open><summary class="small" style="font-weight:700;cursor:pointer">Rumus perhitungan</summary><ol class="steps small" style="margin-top:6px">' +

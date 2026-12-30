@@ -25,7 +25,7 @@
     function rp(n) { return n == null || !isFinite(n) ? '–' : 'Rp ' + nf0.format(Math.round(n)); }
     function fd(s) { if (!s) return '–'; var p = String(s).slice(0, 10).split('-'); return +p[2] + ' ' + BLN[+p[1] - 1] + ' ' + p[0]; }
     function now() { return new Date().toISOString(); }
-    function empty() { return { token: '', to: [], opt: { kritis: true, reorder: true, sb: true, pulih: true, ulang: 7, order: true }, sent: {}, log: [] }; }
+    function empty() { return { token: '', to: [], opt: { kritis: true, reorder: true, sb: true, draft: true, pulih: true, ulang: 7, order: true }, sent: {}, log: [] }; }
 
     async function load(force) {
       if (!T || force) T = Object.assign(empty(), (await ctx.pass().readJSON(PATH)) || {});
@@ -92,13 +92,16 @@
         '📄 {kontrak}\n🔁 Bisa STO – tersedia {sto}\n✎ Disesuaikan manual: {penyesuaian}\n{catatan}\n\n_{data}_\n🔗 {link}',
       baris: '{no}. {ikon} *{kimap}* {deskripsi_singkat}\n    tersedia {tersedia} / SS {ss} / ROP {rop} {satuan} → order *{qty_order}* ({nilai_order})\n    {status_lama} sejak {sejak} ({lama_hari} hari)',
       detailSB: '{ikon} *MATERIAL {status}* — D&P · Chemical · OCTG W202\n\n*{kimap}*\n{deskripsi}\n🏷 {kelompok}\n\n' +
-        '📦 Stok aktual *{stok}* − reservasi {reservasi} = tersedia *{tersedia} {satuan}*\n' +
+        '📍 *Mencapai re-order point*: tersedia *{tersedia} {satuan}* ≤ titik ROP *{rop} {satuan}*\n' +
+        '📦 Stok aktual {stok} − reservasi {reservasi} = tersedia {tersedia} {satuan}\n' +
         '🛡 Safety stock {ss} · ROP/Min {rop} · Max {max} {satuan}\n' +
         '🚚 PO outstanding {po} · tersedia + PO {tersedia_po} {satuan}\n' +
-        '📉 Pemakaian rata-rata {pemakaian} {satuan}/bulan\n🏬 Stok zona: {stok_zona}\n\n' +
-        '⇄ *Saran STO: {saran_sto} {satuan}* dari {sumber_sto}\n➡ *Qty pengadaan: {qty_pengadaan} {satuan}*\n💰 Estimasi nilai *{nilai_pengadaan}* (harga {harga})\n' +
+        '📉 Pemakaian rata-rata {pemakaian} {satuan}/bulan\n\n' +
+        '🔁 *Pilihan STO Zona 7*: {pilihan_sto}\n' +
+        '➡ *Saran Call Order: {qty_order} {satuan}* (s.d. Max)\n💰 Estimasi nilai *{nilai_order}* (harga {harga})\n' +
         '📄 {kontrak}\n✎ Disesuaikan manual: {penyesuaian}\n{catatan}\n\n_{data}_\n🔗 {link}',
       barisSB: '{no}. {ikon} *{kimap}* {deskripsi_singkat}\n    tersedia {tersedia} / ROP {rop} {satuan} → {tindakan}\n    {status_lama} sejak {sejak} ({lama_hari} hari)',
+      draft: '📝 *DRAFT CALL ORDER* — W202 (belum disetujui)\n{jumlah} material re-order · estimasi {estimasi}\n\n{daftar}\n\n_File terlampir bertanda DRAFT. Untuk adjust qty / kontrak / sumber lalu download final, buka:_\n🔗 {link}',
       aktivasi: '📋 *NOTIFIKASI RE-ORDER POINT W202 AKTIF*\nDaftar material yang saat ini {jenis}:\n{jumlah} material ({rincian}) · estimasi order {estimasi}\n_{data}_',
       baru: '🔴 *{jumlah} MATERIAL BARU {jenis}* — Re-Order Point W202\n{rincian} · estimasi order {estimasi}\n_{data}_',
       ingat: '⏰ *PENGINGAT {periode} — MASIH {jenis} & PERLU ORDER*\nData sudah diperbarui, tetapi {jumlah} material di bawah ini belum pulih ({rincian}) · estimasi order {estimasi}\n_{data}_',
@@ -112,12 +115,13 @@
     var TPL_INFO = [
       ['detail', 'Pesan detail per material', 'dikirim saat material baru menjadi KRITIS / RE-ORDER'],
       ['baris', 'Baris daftar material', 'dipakai di pesan ringkasan & pengingat (satu blok per material)'],
-      ['detailSB', 'Pesan detail D&P / Chemical / OCTG', 'dikirim saat material D&P / Chemical / OCTG menjadi PERLU PENGADAAN / BISA STO'],
+      ['detailSB', 'Pesan detail D&P / Chemical / OCTG', 'dikirim saat material D&P / Chemical / OCTG mencapai KRITIS / RE-ORDER'],
       ['barisSB', 'Baris daftar D&P / Chemical / OCTG', 'dipakai di pesan ringkasan & pengingat untuk material D&P / Chemical / OCTG'],
       ['aktivasi', 'Judul pesan aktivasi', 'pengiriman pertama, diikuti daftar material'],
       ['baru', 'Judul ringkasan material baru', 'bila dalam satu upload ada lebih dari 8 material baru'],
-      ['ingat', 'Judul pengingat ulang', 'pengingat material yang masih kritis / re-order / perlu pengadaan / bisa STO'],
+      ['ingat', 'Judul pengingat ulang', 'pengingat material yang masih kritis / re-order'],
       ['pulih', 'Judul info pulih', 'diikuti daftar material yang sudah AMAN'],
+      ['draft', 'Draft Call Order (otomatis)', 'dikirim sesudah notifikasi material baru KRITIS / RE-ORDER, bersama file Word / Excel bertanda DRAFT — link membuka Call Order yang sudah terisi'],
       ['order', 'Call Order disetujui', 'dikirim saat kertas kerja RO (Word/PDF) atau Excel BAU di-download di Call Order — file dokumennya ikut dikirim sesudah pesan ini'],
       ['spud', 'RKM — material ABI belum tersedia (H-30)', 'dikirim mulai H-30 sebelum est. spud / target proyek, hanya bila ada material teralokasi yang kurang atau masih menunggu PO — penerima topik RKM / Spud'],
       ['spudBaris', 'RKM — baris material belum tersedia', 'satu blok per material yang kurang / menunggu PO'],
@@ -134,9 +138,9 @@
       ['pemakaian', 'rata-rata/bulan'], ['basis', 'basis pemakaian'], ['qty_order', 'qty to be order'], ['nilai_order', 'estimasi nilai (Rp)'], ['harga', 'harga satuan'], ['oa', 'nomor OA'], ['vendor', 'vendor'], ['sisa_kontrak', 'sisa nilai kontrak'],
       ['kontrak', 'OA + vendor + sisa, atau "Belum ada kontrak"'], ['sto', 'W201/W204 bila bisa STO'], ['penyesuaian', 'catatan adjust manual'], ['catatan', 'catatan sistem'], ['link', 'tautan ke web'], ['data', 'tanggal data'],
       ['no', 'nomor urut (daftar)'], ['sejak', 'tanggal mulai kritis (pengingat)'], ['lama_hari', 'lama kritis (pengingat)'], ['status_lama', 'status (pengingat)']];
-    var VARS_B = [['kelompok', 'D&P / Chemical / OCTG'], ['saran_sto', 'qty saran STO'], ['sumber_sto', 'plant asal STO'], ['stok_zona', 'stok W201 & W204'], ['qty_pengadaan', 'qty pengadaan'],
-      ['nilai_pengadaan', 'estimasi nilai pengadaan (Rp)'], ['tindakan', 'ringkas: STO … / pengadaan … (baris daftar)']];
-    var VARS_H = [['jumlah', 'jumlah material'], ['rincian', '🔴 n KRITIS · 🟠 n RE-ORDER · 🟠 n PERLU PENGADAAN · 🔵 n BISA STO'], ['estimasi', 'total estimasi order'], ['jenis', 'KRITIS / RE-ORDER'], ['periode', 'MINGGUAN, dst.'], ['data', 'tanggal data']];
+    var VARS_B = [['kelompok', 'D&P / Chemical / OCTG'], ['pilihan_sto', 'stok Tambun & Subang (khusus web Jatibarang)'], ['tindakan', 'ringkas: call order … (baris daftar)']];
+    var VARS_D = [['jumlah', 'jumlah material'], ['estimasi', 'total estimasi nilai'], ['daftar', 'daftar per kontrak / BAU / pilihan STO'], ['link', 'tautan Call Order (isi otomatis)']];
+    var VARS_H = [['jumlah', 'jumlah material'], ['rincian', '🔴 n KRITIS · 🟠 n RE-ORDER'], ['estimasi', 'total estimasi order'], ['jenis', 'KRITIS / RE-ORDER'], ['periode', 'MINGGUAN, dst.'], ['data', 'tanggal data']];
 
     function tplOf(D, k) { var t = D && D.tpl && D.tpl[k]; return t && String(t).trim() ? t : TPL[k]; }
     function fillT(tpl, v, raw) {
@@ -158,25 +162,49 @@
         pemakaian: q1(r.rAvg), basis: r.basis || '', qty_order: q0(r.qtyOrder), nilai_order: r.price > 0 ? rp(r.valOrder) : '', harga: r.price > 0 ? rp(r.price) : '',
         oa: r.oa || '', vendor: r.vendor || '', sisa_kontrak: r.oa && r.sisa != null ? rp(r.sisa) : '',
         kontrak: r.oa ? 'OA ' + r.oa + (r.vendor ? ' – ' + r.vendor : '') + (r.sisa != null ? ' · sisa nilai ' + rp(r.sisa) : '') : 'Belum ada kontrak / OA',
-        sto: r.sto ? 'W201: ' + q0(r.w201) + ' · W204: ' + q0(r.w202) + ' ' + (r.u || '') : '', penyesuaian: r.adj ? (r.adj.note || 'ya') : '',
+        sto: r.sto ? 'W201: ' + q0(r.w201) + ' · W204: ' + q0(r.w202) + ' ' + (r.u || '') : '', penyesuaian: adjTxt(r),
         catatan: (r.notes || []).slice(0, 3).map(function (n) { return '• ' + n; }).join('\n'), link: link, data: dataLine(R), no: '', sejak: '', lama_hari: '', status_lama: ''
       };
       if (r.sb) {
-        var P = (R && R.P) || {}, p2 = P.p2 || 'W201', p3 = P.p3 || 'W204', u = r.u || '';
-        var sto = r.stoQty > 0 ? r.stoQty : 0, proc = r.procQty > 0 ? r.procQty : 0;
-        Object.assign(v, { ikon: r.status === 'BISA STO' ? '🔵' : '🟠', tier: r.group || 'D&P / Chemical / OCTG', kelompok: r.group || 'D&P / Chemical / OCTG',
-          ss: q1(r.ss), rop: q0(r.rop), max: q0(r.max), pemakaian: q1(r.avg), qty_order: q0(proc), nilai_order: proc && r.price > 0 ? rp(r.procVal) : '',
-          saran_sto: sto ? q0(sto) : '', sumber_sto: sto ? (r.stoFrom || p2) : '', stok_zona: p2 + ': ' + q0(r.w201) + ' · ' + p3 + ': ' + q0(r.w202) + ' ' + u,
-          qty_pengadaan: proc ? q0(proc) : '', nilai_pengadaan: proc && r.price > 0 ? rp(r.procVal) : '',
-          tindakan: [sto ? 'STO ' + q0(sto) + ' ' + u + ' dari ' + (r.stoFrom || p2) : '', proc ? 'pengadaan ' + q0(proc) + ' ' + u + (r.price > 0 ? ' (' + rp(r.procVal) + ')' : '') : ''].filter(Boolean).join(' + ') || 'cek stok', sto: '' });
-      } else Object.assign(v, { kelompok: '', saran_sto: '', sumber_sto: '', stok_zona: '', qty_pengadaan: '', nilai_pengadaan: '', tindakan: '' });
+        var u = r.u || '', need = needQty(r), opts = stoOpts(r);
+        Object.assign(v, { status: lab(r), ikon: lab(r) === 'KRITIS' ? '🔴' : '🟠', tier: r.group || 'D&P / Chemical / OCTG', kelompok: r.group || 'D&P / Chemical / OCTG',
+          ss: q1(r.ss), rop: q0(r.rop), max: q0(r.max), pemakaian: q1(r.avg), qty_order: q0(need), nilai_order: need && r.price > 0 ? rp(need * r.price) : '',
+          pilihan_sto: opts ? opts.map(function (o) { return o.name + ' (' + o.p + ') ' + q0(o.q); }).join(' · ') + ' ' + u : '',
+          tindakan: (opts ? 'STO zona 7 / ' : '') + 'call order ' + q0(need) + ' ' + u + (r.price > 0 ? ' (' + rp(need * r.price) + ')' : ''), sto: '' });
+      } else Object.assign(v, { kelompok: '', pilihan_sto: '', tindakan: '' });
       return Object.assign(v, extra || {});
     }
     var RAW = { link: true };
-    var ST_ORD = { 'KRITIS': 0, 'RE-ORDER': 1, 'PERLU PENGADAAN': 2, 'BISA STO': 3 };
-    function stOrd(a, b) { return (ST_ORD[a.status] != null ? ST_ORD[a.status] : 9) - (ST_ORD[b.status] != null ? ST_ORD[b.status] : 9); }
-    function needQty(r) { return r.sb ? (r.procQty || 0) + (r.stoQty || 0) : r.qtyOrder; }
-    function jenisTxt(D) { return [D.opt.kritis !== false ? 'KRITIS' : '', D.opt.reorder !== false ? 'RE-ORDER' : '', D.opt.sb !== false ? 'PERLU PENGADAAN / BISA STO' : ''].filter(Boolean).join(' / ') || 'KRITIS'; }
+    // Penyesuaian manual: yang ditampilkan bagian 3 (timpa SS / ROP / Max langsung) & 4 (MOQ / qty langsung, bila diisi). Max yang ditimpa = kapasitas simpan gudang (default).
+    function adjTxt(r) {
+      var a = r.adj; if (!a) return '';
+      var u = r.u ? ' ' + r.u : '', parts = [];
+      if (a.ss != null) parts.push('Safety stock ' + q1(+a.ss) + u);
+      if (a.rop != null) parts.push('ROP ' + q0(+a.rop) + u);
+      if (a.max != null) parts.push('Max ' + q0(+a.max) + u + ' — ' + (a.maxNote || 'sesuai kapasitas simpan gudang'));
+      if (a.lot != null) parts.push('MOQ ' + q0(+a.lot) + u);
+      if (a.qty != null) parts.push('Qty order ' + q0(+a.qty) + u + ' (langsung)');
+      return parts.join(' · ');
+    }
+    // STO_ZONA true: D&P/Chemical/OCTG menampilkan pilihan STO dari plant Zona 7 lain; false: langsung Call Order (kontrak / BAU)
+    var STO_ZONA = false; // Jatibarang: D&P / Chemical / OCTG langsung Call Order
+    var PLANT_NM = { W201: 'Subang', W204: 'Tambun', W202: 'Jatibarang' };
+    function stoOpts(r) {
+      if (!STO_ZONA || !r.sb) return null;
+      var o = [{ p: 'W204', q: r.w202 || 0 }, { p: 'W201', q: r.w201 || 0 }].map(function (x) { x.name = PLANT_NM[x.p]; return x; });
+      return o.some(function (x) { return x.q > 0; }) ? o : null;
+    }
+    // D&P / Chemical / OCTG dinotifikasi sebagai KRITIS (di bawah SS) / RE-ORDER (di bawah ROP)
+    function lab(r) { return r.sb ? (r.lvl === 'KRITIS' || (r.ss > 0 && r.avail < r.ss) ? 'KRITIS' : 'RE-ORDER') : r.status; }
+    var ST_ORD = { 'KRITIS': 0, 'RE-ORDER': 1 };
+    function stOrd(a, b) { return (ST_ORD[lab(a)] != null ? ST_ORD[lab(a)] : 9) - (ST_ORD[lab(b)] != null ? ST_ORD[lab(b)] : 9) || (a.sb ? 1 : 0) - (b.sb ? 1 : 0); }
+    function needQty(r) {
+      if (!r.sb) return r.qtyOrder;
+      var a = r.sbAdj || {}, at = r.availPO != null ? r.availPO : (r.avail || 0) + (r.poOut || 0);
+      var n = a.qty != null ? (r.procQty || 0) : Math.max(0, (r.max || 0) - at), lot = a.lot;
+      return lot > 0 && n > 0 && a.qty == null ? Math.ceil(n / lot) * lot : n; // kebutuhan s.d. Max (tanpa STO), dibulatkan kelipatan MOQ bila diatur
+    }
+    function jenisTxt(D) { return D.opt.reorder !== false || D.opt.sb !== false ? 'KRITIS / RE-ORDER' : 'KRITIS'; }
     // ---------- Monitoring RKM: jadwal spud/target H-30 & material teralokasi keluar ----------
     function withList(tpl, v, lines) {
       var parts = String(tpl).split('{daftar}'), head = fillT(parts[0], v, RAW), tail = parts.length > 1 ? fillT(parts.slice(1).join(''), v, RAW) : '';
@@ -259,9 +287,9 @@
     }
     function detailMsg(r, R, D) { return fillT(tplOf(D, r.sb ? 'detailSB' : 'detail'), varsM(r, R), RAW); }
     function varsH(list, R, D, more) {
-      var n = function (st) { return list.filter(function (r) { return r.status === st; }).length; };
-      var rin = [['🔴', 'KRITIS'], ['🟠', 'RE-ORDER'], ['🟠', 'PERLU PENGADAAN'], ['🔵', 'BISA STO']].map(function (x) { var c = n(x[1]); return c ? x[0] + ' ' + c + ' ' + x[1] : ''; }).filter(Boolean).join(' · ');
-      return Object.assign({ jumlah: String(list.length), rincian: rin || '0 material', estimasi: rp(list.reduce(function (a, r) { return a + ((r.sb ? r.procVal : r.valOrder) || 0); }, 0)),
+      var n = function (st) { return list.filter(function (r) { return lab(r) === st; }).length; }, nb = list.filter(function (r) { return r.sb; }).length;
+      var rin = [['🔴', 'KRITIS'], ['🟠', 'RE-ORDER']].map(function (x) { var c = n(x[1]); return c ? x[0] + ' ' + c + ' ' + x[1] : ''; }).filter(Boolean).join(' · ') + (nb ? ' — ' + nb + ' D&P/Chemical/OCTG' : '');
+      return Object.assign({ jumlah: String(list.length), rincian: rin || '0 material', estimasi: rp(list.reduce(function (a, r) { return a + ((r.sb ? needQty(r) * (r.price || 0) : r.valOrder) || 0); }, 0)),
         jenis: jenisTxt(D), periode: '', data: dataLine(R) }, more || {});
     }
     function listMsgs(list, R, D, key, more, sentMap) {
@@ -269,7 +297,7 @@
       var head = fillT(tplOf(D, key), varsH(list, R, D, more), RAW) + '\n';
       var lines = list.map(function (r, i) {
         var s = sentMap && sentMap[r.m], ex = { no: String(i + 1) };
-        if (s && s.since) { ex.sejak = fd(s.since); ex.lama_hari = String(Math.max(1, Math.round((Date.now() - Date.parse(s.since)) / 864e5))); ex.status_lama = String(r.status || '').toLowerCase(); }
+        if (s && s.since) { ex.sejak = fd(s.since); ex.lama_hari = String(Math.max(1, Math.round((Date.now() - Date.parse(s.since)) / 864e5))); ex.status_lama = lab(r).toLowerCase(); }
         return fillT(tplOf(D, r.sb ? 'barisSB' : 'baris'), varsM(r, R, ex), RAW);
       });
       var out = chunk(head, lines);
@@ -281,6 +309,36 @@
       var gen = (R.rutin || []).filter(function (r) { return want[r.status]; });
       if (D.opt.sb === false) return gen;
       return gen.concat((R.sb || []).filter(function (r) { return !r.off && (r.status === 'PERLU PENGADAAN' || r.status === 'BISA STO'); }));
+    }
+
+    // ---------- Draft Call Order otomatis (file DRAFT + link Call Order terisi) ----------
+    function draftSpec(list) {
+      return list.map(function (r) { var q = Math.round(needQty(r) || 0); return q > 0 ? { m: r.m, qty: q, mode: r.sb ? (stoOpts(r) ? 'sto' : 'ro') : 'auto' } : null; }).filter(Boolean);
+    }
+    function draftLink(spec) { return SITE + '#/co-draft/' + spec.map(function (x) { return x.m + '~' + x.mode + '~' + x.qty; }).join('_'); }
+    function draftMsgs(dr, spec, D) {
+      var tot = 0, lines = [];
+      dr.groups.forEach(function (g) {
+        var gl = ['<b>' + h(g.title) + '</b>'];
+        g.items.forEach(function (x, i) {
+          var v = x.qty > 0 && x.price != null ? x.qty * x.price : null; if (v && g.kind !== 'STO') tot += v;
+          gl.push((i + 1) + '. <b>' + h(x.m) + '</b> ' + h(String(x.d || '').slice(0, 44)) + '\n    ' + (g.kind === 'STO' ? 'butuh ' : '') + q0(x.qty) + ' ' + h(x.u || '') +
+            (g.kind === 'STO' ? ' · ' + h(x.opt || '') : x.price != null ? ' × ' + rp(x.price) + ' = ' + rp(v) : ''));
+        });
+        lines.push(gl.join('\n'));
+      });
+      return withList(tplOf(D, 'draft'), { jumlah: String(spec.length), estimasi: rp(tot), link: '<a href="' + draftLink(spec) + '">Buka Call Order (draft terisi otomatis)</a>' }, lines);
+    }
+    async function sendDraft(list, R, D) {
+      if (!ctx.draft) return null;
+      var spec = draftSpec(list); if (!spec.length) return null;
+      var dr = await ctx.draft(spec); if (!dr || !dr.groups.length) return null;
+      var res = await broadcast(D, draftMsgs(dr, spec, D), 'rop'), to = (D.to || []).filter(function (x) { return wants(x, 'rop'); });
+      for (var f = 0; f < dr.files.length; f++) for (var i = 0; i < to.length; i++) {
+        try { await sendDoc(D.token, String(to[i].id).trim(), dr.files[f], '📝 ' + h(dr.files[f].name)); } catch (e) { res.err.push((to[i].name || to[i].id) + ' (draft): ' + e.message); }
+        await new Promise(function (r2) { setTimeout(r2, 150); });
+      }
+      return res;
     }
 
     // ---------- pengecekan otomatis ----------
@@ -297,23 +355,23 @@
         if (!D.token || !(D.to || []).some(function (x) { return x.on !== false && x.id; })) return null;
         var list = watched(R, D), cur = {}; list.forEach(function (r) { cur[r.m] = r; });
         var isFirst = !D.init;
-        var fresh = list.filter(function (r) { var s = D.sent[r.m]; return !s || s.st !== r.status; });
+        var fresh = list.filter(function (r) { var s = D.sent[r.m]; return !s || s.st !== lab(r); });
         var isOff = function (m) { return !!(R.byM[m] && R.byM[m].off); };
         var gone = Object.keys(D.sent).filter(function (m) { return !cur[m] && !isOff(m); });
         var stamp = dataStamp(R), days = +D.opt.ulang || 0;
-        var due = function (s, r) { return days > 0 && s && s.st === r.status && needQty(r) > 0 && s.ds && s.ds !== stamp && Date.now() - Date.parse(s.at) >= days * 864e5 - 36e5; };
+        var due = function (s, r) { return days > 0 && s && s.st === lab(r) && needQty(r) > 0 && s.ds && s.ds !== stamp && Date.now() - Date.parse(s.at) >= days * 864e5 - 36e5; };
         var remind = list.filter(function (r) { return due(D.sent[r.m], r); });
         if (!fresh.length && !gone.length && !remind.length && !isFirst) return { sent: 0 };
         // kunci dulu di repo (supaya 2 orang yang membuka web bersamaan tidak mengirim dobel), baru kirim
         var toSend = [], toPulih = [], toRemind = [], wasFirst = false;
         await save(function (c) {
           wasFirst = !c.init;
-          toSend = list.filter(function (r) { var s = c.sent[r.m]; return !s || s.st !== r.status; });
+          toSend = list.filter(function (r) { var s = c.sent[r.m]; return !s || s.st !== lab(r); });
           toPulih = Object.keys(c.sent).filter(function (m) { return !cur[m] && !isOff(m); }).map(function (m) { return { m: m, d: c.sent[m].d, st: c.sent[m].st, r: R.byM[m] }; });
           toPulih.forEach(function (x) { delete c.sent[x.m]; });
           toRemind = list.filter(function (r) { return due(c.sent[r.m], r); });
           toRemind.forEach(function (r) { var s = c.sent[r.m]; s.at = now(); s.ds = stamp; s.n = (s.n || 1) + 1; });
-          toSend.forEach(function (r) { c.sent[r.m] = { st: r.status, at: now(), since: now(), ds: stamp, d: r.d }; });
+          toSend.forEach(function (r) { c.sent[r.m] = { st: lab(r), at: now(), since: now(), ds: stamp, d: r.d }; });
           // entri lama (sebelum fitur pengingat) diberi cap data agar ikut dihitung
           Object.keys(c.sent).forEach(function (m) { if (!c.sent[m].ds) c.sent[m].ds = stamp; if (!c.sent[m].since) c.sent[m].since = c.sent[m].at; });
           c.init = c.init || now();
@@ -331,6 +389,7 @@
         if (toRemind.length && !wasFirst) texts = texts.concat(listMsgs(toRemind, R, D, 'ingat', { periode: { 3: '3 HARIAN', 7: 'MINGGUAN', 14: '2 MINGGUAN', 30: 'BULANAN' }[days] || days + ' HARIAN' }, T.sent || {}));
         if (!texts.length) return { sent: 0 };
         var res = await broadcast(T, texts, 'rop');
+        if (!wasFirst && toSend.length && T.opt.draft !== false) { try { res.draft = await sendDraft(toSend, R, T); } catch (e) { console.warn('Telegram draft', e); } }
         await save(function (c) { c.log = [[now(), (wasFirst ? 'Aktivasi: ' : '') + toSend.length + ' material' + (toRemind.length ? ', ' + toRemind.length + ' pengingat' : '') + (toPulih.length ? ', ' + toPulih.length + ' pulih' : '') + ' → ' + res.ok + '/' + res.total + ' penerima' + (res.err.length ? ' · gagal: ' + res.err.join('; ') : '')]].concat(c.log || []).slice(0, 40); return c; }, 'Telegram: log kirim (' + S.user.name + ')');
         if (res.ok) ctx.toast('Telegram: ' + (toSend.length + toRemind.length) + ' material dikirim ke ' + res.ok + ' penerima');
         return { sent: toSend.length + toRemind.length, baru: toSend.length, ingat: toRemind.length, res: res };
@@ -341,7 +400,7 @@
     // ---------- kartu Pengaturan (Owner) ----------
     function card() {
       return '<div class="card card-pad" style="margin-top:16px" id="tgCard"><h4 class="section-title">Notifikasi Telegram (bot)</h4>' +
-        '<p class="muted small" style="margin-top:0">Bot mengirim info detail ke Telegram saat material General Material menjadi <b>KRITIS</b> atau <b>RE-ORDER</b>, dan saat material D&amp;P / Chemical / OCTG menjadi <b>PERLU PENGADAAN</b> atau <b>BISA STO</b> (sekali per material / saat statusnya berubah; dikirim lagi bila sempat pulih lalu kritis lagi). Dicek otomatis setiap web dibuka / data diupload oleh akun yang punya akses simpan. Token & penerima tersimpan terenkripsi.</p>' +
+        '<p class="muted small" style="margin-top:0">Bot mengirim info detail ke Telegram saat material General Material menjadi <b>KRITIS</b> atau <b>RE-ORDER</b>, dan saat material D&amp;P / Chemical / OCTG mencapai KRITIS / RE-ORDER (sekali per material / saat statusnya berubah; dikirim lagi bila sempat pulih lalu kritis lagi). Dicek otomatis setiap web dibuka / data diupload oleh akun yang punya akses simpan. Token & penerima tersimpan terenkripsi.</p>' +
         '<div id="tgBody" class="small muted">Memuat…</div></div>';
     }
     async function fill() {
@@ -361,8 +420,8 @@
         '<li>Klik <b>Cari penerima</b> → pilih nama yang muncul. Telegram tidak bisa mengirim ke nomor HP langsung; yang dipakai <b>chat ID</b> orang/grup yang sudah Start bot.</li>' +
         '<li>Klik <b>Kirim pesan uji</b>, pastikan pesan masuk, lalu <b>Simpan</b>. Pengiriman pertama berisi daftar semua material yang saat ini KRITIS & RE-ORDER.</li></ol>' +
         '<div style="display:grid;grid-template-columns:minmax(260px,1fr) 1fr;gap:14px;max-width:820px;align-items:end"><label class="small" style="display:flex;flex-direction:column;gap:4px"><b>Token bot</b><input class="input sm mono" style="width:100%" id="tgToken" type="password" autocomplete="off" placeholder="' + (D.token ? 'tersimpan — kosongkan bila tidak diganti' : '123456789:AA…') + '"></label>' +
-        '<div class="small"><b>Kirim untuk</b><div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:8px"><label><input type="checkbox" id="tgOptK"' + (D.opt.kritis !== false ? ' checked' : '') + '> KRITIS</label><label><input type="checkbox" id="tgOptR"' + (D.opt.reorder !== false ? ' checked' : '') + '> RE-ORDER</label><label title="Material stok bersama Zona 7 (D&amp;P, Chemical, OCTG)"><input type="checkbox" id="tgOptB"' + (D.opt.sb !== false ? ' checked' : '') + '> D&amp;P / Chemical / OCTG (PERLU PENGADAAN / BISA STO)</label><label><input type="checkbox" id="tgOptP"' + (D.opt.pulih ? ' checked' : '') + '> info saat pulih</label><label><input type="checkbox" id="tgOptO"' + (D.opt.order !== false ? ' checked' : '') + '> Call Order disetujui (download KK RO / Excel BAU)</label></div></div>' +
-        '<label class="small" style="display:flex;flex-direction:column;gap:4px;grid-column:1/-1"><b>Pengingat ulang material yang masih kritis / re-order / perlu pengadaan / bisa STO</b><span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><select class="input sm" id="tgUlang" style="width:auto">' + [[0, 'Tidak'], [3, 'Setiap 3 hari'], [7, 'Setiap 1 minggu'], [14, 'Setiap 2 minggu'], [30, 'Setiap 1 bulan']].map(function (o) { return '<option value="' + o[0] + '"' + (+D.opt.ulang === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select><span class="muted">dikirim bila sudah lewat jangka waktu tsb, <b>ada data baru</b> diupload, dan material masih kritis / re-order (qty to be order &gt; 0) atau perlu pengadaan / bisa STO</span></span></label></div>' +
+        '<div class="small"><b>Kirim untuk</b><div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:8px"><label><input type="checkbox" id="tgOptK"' + (D.opt.kritis !== false ? ' checked' : '') + '> KRITIS</label><label><input type="checkbox" id="tgOptR"' + (D.opt.reorder !== false ? ' checked' : '') + '> RE-ORDER</label><label title="Material stok bersama Zona 7 (D&amp;P, Chemical, OCTG)"><input type="checkbox" id="tgOptB"' + (D.opt.sb !== false ? ' checked' : '') + '> D&amp;P / Chemical / OCTG (KRITIS / RE-ORDER)</label><label title="Sesudah notifikasi material baru, kirim draft Call Order (Word kertas kerja RO / Excel BAU bertanda DRAFT) + link Call Order terisi otomatis"><input type="checkbox" id="tgOptD"' + (D.opt.draft !== false ? ' checked' : '') + '> Draft Call Order otomatis</label><label><input type="checkbox" id="tgOptP"' + (D.opt.pulih ? ' checked' : '') + '> info saat pulih</label><label><input type="checkbox" id="tgOptO"' + (D.opt.order !== false ? ' checked' : '') + '> Call Order disetujui (download KK RO / Excel BAU)</label></div></div>' +
+        '<label class="small" style="display:flex;flex-direction:column;gap:4px;grid-column:1/-1"><b>Pengingat ulang material yang masih kritis / re-order</b><span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><select class="input sm" id="tgUlang" style="width:auto">' + [[0, 'Tidak'], [3, 'Setiap 3 hari'], [7, 'Setiap 1 minggu'], [14, 'Setiap 2 minggu'], [30, 'Setiap 1 bulan']].map(function (o) { return '<option value="' + o[0] + '"' + (+D.opt.ulang === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select><span class="muted">dikirim bila sudah lewat jangka waktu tsb, <b>ada data baru</b> diupload, dan material masih kritis / re-order dengan qty order &gt; 0</span></span></label></div>' +
         '<div class="table-wrap" style="margin-top:10px"><table class="grid"><thead><tr><th>Penerima</th><th>Chat ID</th><th style="text-align:center">Aktif</th>' + TOPICS.map(function (t) { return '<th style="text-align:center" title="Penerima ini menerima notifikasi ' + t[1] + '">' + t[1] + '</th>'; }).join('') + '<th></th></tr></thead><tbody id="tgRows">' + (rows || '<tr><td colspan="7" class="muted small">Belum ada penerima.</td></tr>') + '</tbody></table></div>' +
         tplSection(D) +
         '<div class="toolbar" style="margin-top:10px;flex-wrap:wrap;gap:8px"><button class="btn sm" id="tgAdd">+ Tambah baris</button><button class="btn sm" id="tgFind">Cari penerima (yang sudah Start bot)</button><button class="btn sm" id="tgTest">Kirim pesan uji</button><span class="spacer"></span><button class="btn sm" id="tgNow">Cek &amp; kirim sekarang</button><button class="btn primary sm" id="tgSave">Simpan</button></div>' +
@@ -378,13 +437,14 @@
         '<p class="small muted" style="margin:8px 0">Tulis <b>*teks*</b> untuk tebal, <b>_teks_</b> untuk miring. <b>{kode}</b> diisi otomatis — klik kode untuk menyisipkannya di kotak yang sedang aktif. Baris yang memuat kode kosong (mis. harga belum ada, tidak bisa STO) otomatis tidak ditampilkan. Kosongkan kotak atau klik <i>Default</i> untuk kembali ke template awal. Klik <b>Simpan</b> di bawah untuk menerapkan.</p>' +
         '<div class="small"><b>Kode material:</b> ' + chips(VARS_M) + '</div><div class="small" style="margin-top:4px"><b>Kode judul ringkasan:</b> ' + chips(VARS_H) + '</div>' +
         '<div class="small" style="margin-top:4px"><b>Kode D&amp;P / Chemical / OCTG:</b> ' + chips(VARS_B) + '</div>' +
+        '<div class="small" style="margin-top:4px"><b>Kode draft Call Order:</b> ' + chips(VARS_D) + '</div>' +
         '<div class="small" style="margin-top:4px"><b>Kode Call Order disetujui:</b> ' + chips(VARS_O) + '</div>' +
         '<div class="small" style="margin-top:4px"><b>Kode RKM (spud &amp; material keluar):</b> ' + chips(VARS_S) + '</div>' +
         '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:12px;margin-top:10px">' + TPL_INFO.map(function (t) {
           return '<div><div class="small" style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><span><b>' + t[1] + '</b> <span class="muted">— ' + t[2] + '</span></span><a href="#" data-tg-def="' + t[0] + '">Default</a></div>' +
             '<textarea class="input mono" data-tg-tpl="' + t[0] + '" rows="' + Math.min(18, TPL[t[0]].split('\n').length + 1) + '" style="width:100%;font-size:12px;line-height:1.45;margin-top:4px;resize:vertical">' + esc(tplOf(D, t[0])) + '</textarea></div>';
         }).join('') + '</div>' +
-        '<div class="toolbar" style="margin-top:8px;gap:8px;flex-wrap:wrap"><button class="btn sm" id="tgPrev">Pratinjau</button><button class="btn sm" id="tgPrevSend">Kirim contoh ke penerima</button><span class="small muted">memakai material KRITIS / RE-ORDER / PERLU PENGADAAN / BISA STO teratas saat ini</span></div>' +
+        '<div class="toolbar" style="margin-top:8px;gap:8px;flex-wrap:wrap"><button class="btn sm" id="tgPrev">Pratinjau</button><button class="btn sm" id="tgPrevSend">Kirim contoh ke penerima</button><span class="small muted">memakai material KRITIS / RE-ORDER teratas saat ini</span></div>' +
         '<div id="tgPrevBox" style="display:none;margin-top:8px;gap:12px;grid-template-columns:repeat(auto-fit,minmax(320px,1fr))"></div></details>';
     }
     function readTpl(box) {
@@ -412,7 +472,7 @@
     function readForm(box, D) {
       var to = []; box.querySelectorAll('[data-tg-id]').forEach(function (el) { var i = el.getAttribute('data-tg-id'); to.push({ name: box.querySelector('[data-tg-name="' + i + '"]').value.trim(), id: el.value.trim(), on: box.querySelector('[data-tg-on="' + i + '"]').checked, tp: tpRead(box, i) }); });
       var tk = box.querySelector('#tgToken').value.trim();
-      return { token: tk || D.token, to: to.filter(function (x) { return x.id || x.name; }), opt: { kritis: box.querySelector('#tgOptK').checked, reorder: box.querySelector('#tgOptR').checked, sb: box.querySelector('#tgOptB').checked, pulih: box.querySelector('#tgOptP').checked, order: box.querySelector('#tgOptO').checked, ulang: +box.querySelector('#tgUlang').value }, tpl: readTpl(box) };
+      return { token: tk || D.token, to: to.filter(function (x) { return x.id || x.name; }), opt: { kritis: box.querySelector('#tgOptK').checked, reorder: box.querySelector('#tgOptR').checked, sb: box.querySelector('#tgOptB').checked, draft: box.querySelector('#tgOptD').checked, pulih: box.querySelector('#tgOptP').checked, order: box.querySelector('#tgOptO').checked, ulang: +box.querySelector('#tgUlang').value }, tpl: readTpl(box) };
     }
     function msg(box, t, bad) { var m = box.querySelector('#tgMsg'); m.innerHTML = t; m.style.color = bad ? 'var(--bad)' : ''; }
     function bind(box, D) {

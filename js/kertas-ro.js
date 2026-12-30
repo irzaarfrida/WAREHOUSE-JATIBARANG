@@ -115,14 +115,17 @@
     };
   }
 
-  async function build(groups, fileName) {
+  // opt.noSave: hanya kembalikan blob (tanpa download) · opt.draft: tiap halaman diberi tanda DRAFT
+  async function build(groups, fileName, opt) {
+    opt = opt || {};
     var buf = await (await fetch(TPL_URL, { cache: 'no-cache' })).arrayBuffer();
     var files = readZip(buf), dec = new TextDecoder(), enc = new TextEncoder();
     var doc = files.filter(function (f) { return f.name === 'word/document.xml'; })[0];
     var xml = dec.decode(doc.data);
     var b0 = xml.indexOf('<w:body>') + 8, b1 = xml.lastIndexOf('<w:sectPr');
     var body = xml.slice(b0, b1), sid = 900000000;
-    var out = groups.map(function (g) { return fillGroup(body, toTpl(g)); }).join(PAGE)
+    var DR = opt.draft ? '<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:b/><w:color w:val="C00000"/><w:sz w:val="32"/></w:rPr><w:t>DRAFT — BELUM DISETUJUI</w:t></w:r></w:p>' : '';
+    var out = groups.map(function (g) { return DR + fillGroup(body, toTpl(g)); }).join(PAGE)
       .replace(/<w:sdtPr>([\s\S]*?)<w:id w:val="\d+"\/>/g, function (m, pre) { return '<w:sdtPr>' + pre + '<w:id w:val="' + (sid++) + '"/>'; });
     doc.data = enc.encode(xml.slice(0, b0) + out + xml.slice(b1));
     // properti dokumen (File → Properties): pembuat & kode tanda
@@ -134,6 +137,7 @@
       core.data = enc.encode(cx);
     }
     var blob = writeZip(files);
+    if (opt.noSave) return blob;
     var a = document.createElement('a');
     a.href = URL.createObjectURL(blob); a.download = fileName; document.body.appendChild(a); a.click();
     setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 2000);

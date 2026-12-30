@@ -52,7 +52,7 @@
   };
 
   // Repo GitHub tempat data website disimpan (bisa diganti di Pengaturan)
-  var APP_VERSION = '20261226i'; // samakan dengan ?v= di index.html setiap rilis
+  var APP_VERSION = '20261226l'; // samakan dengan ?v= di index.html setiap rilis
   window.APP_VERSION = APP_VERSION;
   var DEFAULT_REPO = 'irzaarfrida/WAREHOUSE-JATIBARANG';
   var GH_BRANCH = 'main';
@@ -405,6 +405,7 @@
     if (!S.user) return;
     var r = currentRoute();
     if (r.name === 'angber' || r.name === 'angber-riwayat') { location.replace('#/angber-jadwal'); return; }
+    if (r.name === 'co-draft') { try { sessionStorage.setItem('co-draft', r.arg || ''); } catch (e) {} location.replace('#/call-order'); return; }
     if (!TITLES[r.name]) r.name = canWarehouse() ? 'cari' : 'angber-jadwal';
     if (!routeAllowed(r.name)) { location.replace('#/' + (canWarehouse() ? 'cari' : 'angber-jadwal')); return; }
     navState(r.name === 'kertas-ro' ? 'call-order' : r.name);
@@ -1128,6 +1129,7 @@
 
   function renderCO() {
     if (!hasData()) { view.innerHTML = emptyData(); return; }
+    applyDraft();
     var co = buildCO(), meta = co.meta;
     var activeItems = co.items.filter(function (it) { return it.ro.on || it.bau.on; });
     $('#pageActions').innerHTML = '<button class="btn danger" data-act="clear-co">' + ICON.trash + ' Kosongkan</button>' +
@@ -1803,9 +1805,68 @@
   function tgMod() {
     if (!Tg) Tg = window.TelegramModule({ S: S, esc: esc, toast: toast, pass: passMod,
       canWrite: function () { return !!ghToken() && !isLihat(); },
-      rop: function () { try { return S.idx && canWarehouse() ? ropMod().build() : null; } catch (e) { return null; } } });
+      rop: function () { try { return S.idx && canWarehouse() ? ropMod().build() : null; } catch (e) { return null; } },
+      draft: draftFiles });
     return Tg;
   }
+  // ---------- Draft Call Order (dari notifikasi re-order) ----------
+  // spec: [{ m, qty, mode: 'auto' | 'ro' | 'sto' }] — auto: kontrak aktif → RO, tanpa kontrak & ada stok field lain → BAU, selain itu RO tanpa kontrak
+  var DRAFT_PL = { W201: 'Subang', W204: 'Tambun' };
+  function draftItems(spec) {
+    var items = {}, sto = [];
+    (spec || []).forEach(function (x, i) {
+      var o = S.idx && S.idx.mats.get(x.m); if (!o || !(x.qty > 0)) return;
+      var it = { m: o.m, t: Date.now() + i, ro: { on: false, oa: null, qty: null, actual: null, note: '' }, bau: { on: false, alloc: {}, note: '' }, out: { on: false, qty: null, note: '' } };
+      var dl = defaultOA(o), src = bauSources(o).filter(function (sr) { return sr.stock > 0; }).sort(function (a, b) { return b.stock - a.stock; });
+      if (x.mode === 'sto') { it.bau.on = true; it.bau.note = 'Pilih sumber STO Zona 7 (draft notifikasi)'; sto.push({ o: o, qty: x.qty }); }
+      else if (x.mode === 'auto' && !dl && src.length) { it.bau.on = true; it.bau.alloc[src[0].key] = Math.min(x.qty, src[0].stock); }
+      else { it.ro.on = true; it.ro.oa = dl ? dl.key : null; it.ro.qty = x.qty; }
+      items[o.m] = it;
+    });
+    return { items: items, sto: sto };
+  }
+  async function draftFiles(spec) {
+    if (!S.idx) return null;
+    var di = draftItems(spec), keep = S.cart, co;
+    S.cart = Object.assign({}, keep, { items: di.items });
+    try { co = buildCO(); } finally { S.cart = keep; }
+    var groups = [], files = [], dt = new Date(), stamp = dt.getFullYear() + String(dt.getMonth() + 1).padStart(2, '0') + String(dt.getDate()).padStart(2, '0');
+    co.roGroups.forEach(function (g) {
+      groups.push({ kind: 'RO', title: g.letter + '. RO · ' + (g.po !== '-' ? 'OA ' + g.po + (S.idx.oaMap.get(g.po) && S.idx.oaMap.get(g.po).vendor ? ' – ' + S.idx.oaMap.get(g.po).vendor : '') : 'Tanpa kontrak (pilih OA / PO)'),
+        items: g.items.map(function (x) { return { m: x.m, d: x.d, u: x.u, qty: x.qty, price: x.price }; }) });
+    });
+    co.bauGroups.forEach(function (g) {
+      groups.push({ kind: 'BAU', title: g.letter + '. ' + g.title, items: g.items.map(function (x) { return { m: x.m, d: x.d, u: x.u, qty: x.qty, price: x.price != null ? Math.round(x.price) : null }; }) });
+    });
+    if (di.sto.length) groups.push({ kind: 'STO', title: 'Pilihan STO Zona 7 — pilih sumber di Call Order', items: di.sto.map(function (x) {
+      return { m: x.o.m, d: x.o.d, u: x.o.u, qty: x.qty, opt: Object.keys(DRAFT_PL).map(function (p) { return DRAFT_PL[p] + ' ' + fmtQ((x.o.st && x.o.st[p]) || 0); }).join(' · ') }; }) });
+    if (co.roGroups.length && window.KertasRO) {
+      try { var gs = kertasGroups(co), nm = 'DRAFT - ' + kkFile(gs).replace(/\.docx$/, '') + ' ' + stamp + '.docx'; files.push({ blob: await window.KertasRO.build(gs, nm, { noSave: true, draft: true }), name: nm }); }
+      catch (e) { console.warn('draft kertas kerja', e); }
+    }
+    if (co.bauGroups.length) {
+      try { files.push(await Exporter.exportCallOrder(Object.assign({}, co, { roGroups: [], draft: true }), { noSave: true })); } catch (e) { console.warn('draft BAU', e); }
+    }
+    return { groups: groups, files: files };
+  }
+  // link #/co-draft/… dari Telegram: material draft langsung masuk Call Order (qty terisi), lalu bisa di-adjust
+  function applyDraft() {
+    var raw = null; try { raw = sessionStorage.getItem('co-draft'); } catch (e) {}
+    if (!raw || !S.idx) return;
+    try { sessionStorage.removeItem('co-draft'); } catch (e) {}
+    if (isLihat() || !canWarehouse()) return;
+    var spec = raw.split('_').map(function (t) { var a = t.split('~'); return { m: a[0], mode: a[1] || 'auto', qty: +a[2] || 0 }; });
+    var di = draftItems(spec), n = 0;
+    Object.keys(di.items).forEach(function (m) {
+      var d = di.items[m], it = item(m, true);
+      if (d.ro.on) { it.ro.on = true; it.ro.qty = d.ro.qty; if (!lineOf(S.idx.mats.get(m), it.ro.oa)) it.ro.oa = d.ro.oa; }
+      if (d.bau.on) { it.bau.on = true; Object.keys(d.bau.alloc).forEach(function (k) { it.bau.alloc[k] = d.bau.alloc[k]; }); if (!it.bau.note) it.bau.note = d.bau.note; }
+      n++;
+    });
+    saveCart();
+    toast(n ? n + ' material dari draft notifikasi masuk Call Order — silakan adjust lalu download' : 'Material draft tidak ditemukan di data website', !n);
+  }
+
   // broadcast Telegram saat Call Order disetujui (tidak menghalangi proses bila gagal)
   function tgOrder(o, file) {
     tgMod().notifyOrder(o, file).then(function (r) {

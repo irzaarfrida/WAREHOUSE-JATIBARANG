@@ -50,7 +50,7 @@
 
     ws.mergeCells('A1:L1');
     var t = ws.getCell('A1');
-    t.value = co.title;
+    t.value = (co.draft ? 'DRAFT - ' : '') + co.title;
     t.font = { name: 'Calibri', size: 14, bold: true };
     t.alignment = { horizontal: 'center', vertical: 'middle' };
     ws.getRow(1).height = 24;
@@ -127,7 +127,7 @@
     ws.columns = widths.map(function (w) { return { width: w }; });
     ws.mergeCells('A1:L1');
     var t = ws.getCell('A1');
-    t.value = 'PLAN BANTUAN ANTAR UNIT (BAU) MATERIAL - FIELD ' + String(co.homeName).toUpperCase() + ' - ' + BULAN[co.meta.month].toUpperCase();
+    t.value = (co.draft ? 'DRAFT - ' : '') + 'PLAN BANTUAN ANTAR UNIT (BAU) MATERIAL - FIELD ' + String(co.homeName).toUpperCase() + ' - ' + BULAN[co.meta.month].toUpperCase();
     t.font = { name: 'Calibri', size: 14, bold: true };
     t.alignment = { horizontal: 'center', vertical: 'middle' };
     ws.getRow(1).height = 24;
@@ -172,7 +172,9 @@
     ws.pageSetup = { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 };
   }
 
-  function exportCallOrder(co) {
+  // opt.noSave: kembalikan { blob, name } tanpa download (dipakai draft Telegram)
+  function exportCallOrder(co, opt) {
+    opt = opt || {};
     return loadExcelJS().then(function (ExcelJS) {
       var wb = new ExcelJS.Workbook();
       wb.created = new Date();
@@ -180,8 +182,9 @@
       if (co.bauGroups.length) sheetBAU(wb, co);
       return wb.xlsx.writeBuffer();
     }).then(function (buf) {
-      var fn = 'Call Order - Field ' + co.homeName + ' - To MIM - ' + BULAN[co.meta.month] + ' ' + co.meta.year + '.xlsx';
+      var fn = (co.draft ? 'DRAFT - ' : '') + 'Call Order - Field ' + co.homeName + ' - To MIM - ' + BULAN[co.meta.month] + ' ' + co.meta.year + '.xlsx';
       var blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+      if (opt.noSave) return { blob: blob, name: fn };
       var a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
       a.download = fn;
