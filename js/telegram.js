@@ -84,23 +84,23 @@
     // *teks* = tebal, _teks_ = miring, {kode} = diisi otomatis. Baris yang memuat kode kosong otomatis disembunyikan.
     var TPL = {
       detail: '{ikon} *MATERIAL {status}* — Re-Order Point W202\n\n*{kimap}*\n{deskripsi}\n\n' +
-        '📦 Stok aktual *{stok}* − reservasi {reservasi} = tersedia *{tersedia} {satuan}*\n' +
+        '📦 Stok aktual *{stok}* · O/S {os} → tersedia *{tersedia} {satuan}*\n' +
         '🛡 Safety stock {ss} · ROP/Min {rop} · Max {max} {satuan}\n' +
         '🚚 PO outstanding {po} · tersedia + PO {tersedia_po} {satuan}\n' +
         '📉 Pemakaian rata-rata {pemakaian} {satuan}/bulan ({basis}) · {tier}\n\n' +
         '➡ *Qty to be order: {qty_order} {satuan}*\n💰 Estimasi nilai *{nilai_order}* (harga {harga})\n' +
         '📄 {kontrak}\n🔁 Bisa STO – tersedia {sto}\n✎ Disesuaikan manual: {penyesuaian}\n{catatan}\n\n_{data}_\n🔗 {link}',
-      baris: '{no}. {ikon} *{kimap}* {deskripsi_singkat}\n    tersedia {tersedia} / SS {ss} / ROP {rop} {satuan} → order *{qty_order}* ({nilai_order})\n    {status_lama} sejak {sejak} ({lama_hari} hari)',
+      baris: '{no}. {ikon} *{kimap}* {deskripsi_singkat}\n    stok aktual {stok} · tersedia {tersedia} / SS {ss} / ROP {rop} {satuan} → order *{qty_order}* ({nilai_order})\n    {status_lama} sejak {sejak} ({lama_hari} hari)',
       detailSB: '{ikon} *MATERIAL {status}* — D&P · Chemical · OCTG W202\n\n*{kimap}*\n{deskripsi}\n🏷 {kelompok}\n\n' +
         '📍 *Mencapai re-order point*: tersedia *{tersedia} {satuan}* ≤ titik ROP *{rop} {satuan}*\n' +
-        '📦 Stok aktual {stok} − reservasi {reservasi} = tersedia {tersedia} {satuan}\n' +
+        '📦 Stok aktual {stok} · O/S {os} → tersedia {tersedia} {satuan}\n' +
         '🛡 Safety stock {ss} · ROP/Min {rop} · Max {max} {satuan}\n' +
         '🚚 PO outstanding {po} · tersedia + PO {tersedia_po} {satuan}\n' +
         '📉 Pemakaian rata-rata {pemakaian} {satuan}/bulan\n\n' +
         '🔁 *Pilihan STO Zona 7*: {pilihan_sto}\n' +
         '➡ *Saran Call Order: {qty_order} {satuan}* (s.d. Max)\n💰 Estimasi nilai *{nilai_order}* (harga {harga})\n' +
         '📄 {kontrak}\n✎ Disesuaikan manual: {penyesuaian}\n{catatan}\n\n_{data}_\n🔗 {link}',
-      barisSB: '{no}. {ikon} *{kimap}* {deskripsi_singkat}\n    tersedia {tersedia} / ROP {rop} {satuan} → {tindakan}\n    {status_lama} sejak {sejak} ({lama_hari} hari)',
+      barisSB: '{no}. {ikon} *{kimap}* {deskripsi_singkat}\n    stok aktual {stok} · tersedia {tersedia} / ROP {rop} {satuan} → {tindakan}\n    {status_lama} sejak {sejak} ({lama_hari} hari)',
       draft: '📝 *DRAFT CALL ORDER* — W202 (belum disetujui)\n{jumlah} material re-order · estimasi {estimasi}\n\n{daftar}\n\n_File terlampir bertanda DRAFT. Untuk adjust qty / kontrak / sumber lalu download final, buka:_\n🔗 {link}',
       aktivasi: '📋 *NOTIFIKASI RE-ORDER POINT W202 AKTIF*\nDaftar material yang saat ini {jenis}:\n{jumlah} material ({rincian}) · estimasi order {estimasi}\n_{data}_',
       baru: '🔴 *{jumlah} MATERIAL BARU {jenis}* — Re-Order Point W202\n{rincian} · estimasi order {estimasi}\n_{data}_',
@@ -134,7 +134,7 @@
     var VARS_O = [['jenis_order', 'RELEASE ORDER / BAU'], ['judul', 'judul grup / kontrak'], ['kontrak', 'OA + vendor, atau sumber BAU'], ['no_order', 'nomor riwayat order'], ['tanggal', 'tanggal & jam'],
       ['oleh', 'akun yang men-download'], ['daftar', 'daftar material & qty'], ['total', 'total nilai'], ['link', 'tautan Riwayat Order']];
     var VARS_M = [['kimap', 'nomor material'], ['deskripsi', 'deskripsi lengkap'], ['deskripsi_singkat', 'deskripsi ≤48 huruf'], ['status', 'KRITIS / RE-ORDER'], ['ikon', '🔴 / 🟠'], ['tier', 'TIER FM'],
-      ['stok', 'stok aktual'], ['reservasi', 'reservasi'], ['tersedia', 'stok tersedia'], ['satuan', 'UoM'], ['ss', 'safety stock'], ['rop', 'ROP/Min'], ['max', 'Max'], ['po', 'PO outstanding'], ['tersedia_po', 'tersedia + PO'],
+      ['stok', 'stok SAP (ZNORMAL + ZSURPLUS)'], ['os', 'O/S transaksi + manual (±)'], ['reservasi', 'reservasi MB25 (info)'], ['tersedia', 'stok tersedia'], ['satuan', 'UoM'], ['ss', 'safety stock'], ['rop', 'ROP/Min'], ['max', 'Max'], ['po', 'PO outstanding'], ['tersedia_po', 'tersedia + PO'],
       ['pemakaian', 'rata-rata/bulan'], ['basis', 'basis pemakaian'], ['qty_order', 'qty to be order'], ['nilai_order', 'estimasi nilai (Rp)'], ['harga', 'harga satuan'], ['oa', 'nomor OA'], ['vendor', 'vendor'], ['sisa_kontrak', 'sisa nilai kontrak'],
       ['kontrak', 'OA + vendor + sisa, atau "Belum ada kontrak"'], ['sto', 'W201/W204 bila bisa STO'], ['penyesuaian', 'catatan adjust manual'], ['catatan', 'catatan sistem'], ['link', 'tautan ke web'], ['data', 'tanggal data'],
       ['no', 'nomor urut (daftar)'], ['sejak', 'tanggal mulai kritis (pengingat)'], ['lama_hari', 'lama kritis (pengingat)'], ['status_lama', 'status (pengingat)']];
@@ -158,7 +158,7 @@
       var link = '<a href="' + SITE + '#/rop-cek/' + encodeURIComponent(r.m) + '">Buka Analisis Pergerakan Material</a>';
       var v = {
         kimap: r.m, deskripsi: r.d || '', deskripsi_singkat: String(r.d || '').slice(0, 48), status: r.status, ikon: r.status === 'KRITIS' ? '🔴' : '🟠', tier: r.tier || '',
-        stok: q0(r.stock), reservasi: q0(r.res), tersedia: q0(r.avail), satuan: r.u || '', ss: q1(r.rSs), rop: q0(r.rRop), max: q0(r.rMax), po: q0(r.poOut), tersedia_po: q0(r.availPO),
+        stok: q0(r.stock), os: (function () { var o = (r.osM || 0) - (r.osT || 0); return o ? (o > 0 ? '+' : '') + q0(o) : '0'; })(), reservasi: q0(r.res), tersedia: q0(r.avail), satuan: r.u || '', ss: q1(r.rSs), rop: q0(r.rRop), max: q0(r.rMax), po: q0(r.poOut), tersedia_po: q0(r.availPO),
         pemakaian: q1(r.rAvg), basis: r.basis || '', qty_order: q0(r.qtyOrder), nilai_order: r.price > 0 ? rp(r.valOrder) : '', harga: r.price > 0 ? rp(r.price) : '',
         oa: r.oa || '', vendor: r.vendor || '', sisa_kontrak: r.oa && r.sisa != null ? rp(r.sisa) : '',
         kontrak: r.oa ? 'OA ' + r.oa + (r.vendor ? ' – ' + r.vendor : '') + (r.sisa != null ? ' · sisa nilai ' + rp(r.sisa) : '') : 'Belum ada kontrak / OA',
@@ -378,8 +378,9 @@
           return c;
         }, 'Telegram: ' + (isFirst ? 'aktivasi' : fresh.length + ' material baru' + (remind.length ? ', ' + remind.length + ' pengingat' : '')) + ' (' + S.user.name + ')');
         var texts = [];
-        if (wasFirst) texts = texts.concat(listMsgs(toSend, R, D, 'aktivasi'));
-        else if (toSend.length > 8) texts = texts.concat(listMsgs(toSend, R, D, 'baru'));
+        // aktivasi / reset: ≤ 8 material dikirim dalam format detail lengkap (stok aktual, SS, ROP, Max, PO, kontrak); lebih dari itu ringkasan daftar
+        if (wasFirst && toSend.length > 8) texts = texts.concat(listMsgs(toSend, R, D, 'aktivasi'));
+        else if (!wasFirst && toSend.length > 8) texts = texts.concat(listMsgs(toSend, R, D, 'baru'));
         else toSend.forEach(function (r) { texts.push(detailMsg(r, R, D)); });
         if (D.opt.pulih && toPulih.length && !wasFirst) {
           texts = texts.concat(chunk(fillT(tplOf(D, 'pulih'), varsH([], R, D), RAW), toPulih.map(function (x) {
@@ -389,7 +390,7 @@
         if (toRemind.length && !wasFirst) texts = texts.concat(listMsgs(toRemind, R, D, 'ingat', { periode: { 3: '3 HARIAN', 7: 'MINGGUAN', 14: '2 MINGGUAN', 30: 'BULANAN' }[days] || days + ' HARIAN' }, T.sent || {}));
         if (!texts.length) return { sent: 0 };
         var res = await broadcast(T, texts, 'rop');
-        if (!wasFirst && toSend.length && T.opt.draft !== false) { try { res.draft = await sendDraft(toSend, R, T); } catch (e) { console.warn('Telegram draft', e); } }
+        if (toSend.length && T.opt.draft !== false) { try { res.draft = await sendDraft(toSend, R, T); } catch (e) { console.warn('Telegram draft', e); } }
         await save(function (c) { c.log = [[now(), (wasFirst ? 'Aktivasi: ' : '') + toSend.length + ' material' + (toRemind.length ? ', ' + toRemind.length + ' pengingat' : '') + (toPulih.length ? ', ' + toPulih.length + ' pulih' : '') + ' → ' + res.ok + '/' + res.total + ' penerima' + (res.err.length ? ' · gagal: ' + res.err.join('; ') : '')]].concat(c.log || []).slice(0, 40); return c; }, 'Telegram: log kirim (' + S.user.name + ')');
         if (res.ok) ctx.toast('Telegram: ' + (toSend.length + toRemind.length) + ' material dikirim ke ' + res.ok + ' penerima');
         return { sent: toSend.length + toRemind.length, baru: toSend.length, ingat: toRemind.length, res: res };

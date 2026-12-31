@@ -144,6 +144,11 @@
         ds.mb25 = { date: parsed.date, file: parsed.name, rows: p.rows };
         var pl25 = {}; p.rows.forEach(function (x) { pl25[x.plant || '-'] = (pl25[x.plant || '-'] || 0) + 1; });
         notes.push('Reservasi MB25: ' + p.rows.length + ' item reservasi open (' + Object.keys(pl25).sort().map(function (k) { return k + ' ' + pl25[k]; }).join(', ') + '). Stok tersedia = stok aktual − reservasi open.');
+      } else if (p.type === 'pass') {
+        ds.pass = { date: parsed.date, file: parsed.name, period: parsed.period || null, rows: p.rows };
+        var npo = p.rows.filter(function (x) { return /in progress/i.test(x.st) && !x.gi; }).length, fl = {};
+        p.rows.forEach(function (x) { fl[x.field || '-'] = (fl[x.field || '-'] || 0) + 1; });
+        notes.push('Laporan Pass Material: ' + p.rows.length + ' baris (' + Object.keys(fl).sort().map(function (k) { return k + ' ' + fl[k]; }).join(', ') + '). ' + npo + ' baris In Progress tanpa No. GI Slip → kandidat O/S transaksi (dicek silang dengan MB51 291/949/351).');
       } else if (p.type === 'zen') {
         ds.zen = { date: parsed.date, file: parsed.name, rows: p.rows };
         var nAktif = p.rows.filter(function (x) { return /^aktif$/i.test(x.status || ''); }).length;
@@ -236,8 +241,13 @@
           o.sap = true; // material dari ZMB52
           // deskripsi mengikuti MB52 (utamakan plant home & KIMAP baru)
           if (!o.d || (isNew && homePlants.indexOf(pl) >= 0) || (isNew && o.dOld)) { o.d = r[2] || o.d; o.u = r[6] || o.u; o.dOld = !isNew; }
-          o.st[pl] = (o.st[pl] || 0) + r[5];
-          if (r[7] != null) o.stv[pl] = (o.stv[pl] || 0) + r[7];
+          // valuation / batch: hanya ZNORMAL & ZSURPLUS (atau tanpa batch) dihitung sebagai stok; ZDAMAGE dll tampil tapi tidak dihitung
+          var bt = String(r[4] || '').trim().toUpperCase();
+          if (/^Z/.test(bt) && bt !== 'ZNORMAL' && bt !== 'ZSURPLUS') { o.stX = o.stX || {}; var xk = pl + '|' + bt; o.stX[xk] = (o.stX[xk] || 0) + r[5]; }
+          else {
+            o.st[pl] = (o.st[pl] || 0) + r[5];
+            if (r[7] != null) o.stv[pl] = (o.stv[pl] || 0) + r[7];
+          }
           o.rows.push({ plant: pl, sloc: r[3], batch: r[4], qty: r[5], uom: r[6], value: r[7], cur: r[8], transit: r[9], code: r[1] !== o.m ? r[1] : undefined });
         });
       });

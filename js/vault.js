@@ -21,7 +21,7 @@
   var ITER = 250000;
   var KEEP_VERSIONS = 3;
   var C = root.crypto || globalThis.crypto;
-  var TYPES = ['stock', 'oa', 'mb51', 'mb25', 'rkm', 'z7', 'zen'];
+  var TYPES = ['stock', 'oa', 'mb51', 'mb25', 'rkm', 'z7', 'zen', 'pass'];
 
   function toB64(u8) {
     var s = '', CH = 0x8000;
@@ -170,6 +170,7 @@
     if (type === 'z7') return { rows: d.rows.length, items: (d.items || []).length };
     if (type === 'rkm') { var ys = {}; d.rows.forEach(function (x) { ys[x.year] = 1; }); return { rows: d.rows.length, materials: Object.keys(d.rows.reduce(function (a, x) { a[x.m] = 1; return a; }, {})).length, years: Object.keys(ys).sort() }; }
     if (type === 'mb25') return { rows: d.rows.length, materials: Object.keys(d.rows.reduce(function (a, x) { a[x.m] = 1; return a; }, {})).length };
+    if (type === 'pass') return { rows: d.rows.length, os: d.rows.filter(function (x) { return /in progress/i.test(x.st) && !x.gi; }).length, period: d.period || null };
     if (type === 'zen') return { rows: d.rows.length, active: d.rows.filter(function (x) { return /^aktif$/i.test(x.status || ''); }).length };
     return { materials: Object.keys(d.agg).length, min: d.min, max: d.max };
   }
@@ -200,7 +201,7 @@
     return list[0] || null;
   }
 
-  function emptyManifest() { return { v: 2, updatedAt: new Date().toISOString(), versions: { stock: [], oa: [], mb51: [], mb25: [], rkm: [], z7: [], zen: [] } }; }
+  function emptyManifest() { return { v: 2, updatedAt: new Date().toISOString(), versions: { stock: [], oa: [], mb51: [], mb25: [], rkm: [], z7: [], zen: [], pass: [] } }; }
 
   root.Vault = {
     TYPES: TYPES, KEEP_VERSIONS: KEEP_VERSIONS,

@@ -404,6 +404,39 @@
     return { type: 'mb25', rows: out };
   }
 
+  // ---------- Laporan Pass Material (rekap website Pass Keluar Barang — semua field Zona 7) ----------
+  function passCols(row) {
+    var h = (row || []).map(normHead);
+    var f = function (re) { for (var j = 0; j < h.length; j++) if (re.test(h[j])) return j; return -1; };
+    var c = { doc: f(/^no\.? dokumen$/), tipe: f(/^tipe reservasi$/), res: f(/^no\.? reservasi$/), date: f(/^tanggal$/), wh: f(/^warehouse$/), dept: f(/^department$/),
+      tujuan: f(/^tujuan/), user: f(/^user$/), kirim: f(/^pengirim$/), by: f(/^dibuat oleh$/), st: f(/^status$/), m: f(/^no\.? material$/), d: f(/^nama material$/),
+      q: f(/^qty$/), gi: f(/^no\.? gi slip$/) };
+    return c.st >= 0 && c.m >= 0 && c.q >= 0 && c.gi >= 0 && (c.doc >= 0 || c.res >= 0) ? c : null;
+  }
+  function passField(by, doc, wh) {
+    var t = (by || '') + ' ' + (wh || '');
+    // nama field ditulis terpisah supaya tidak tertukar saat kode disalin ke website field lain
+    var TB = 'Tam' + 'bun', JT = 'Jati' + 'barang';
+    if (new RegExp(TB + '|babelan', 'i').test(t) || /\/INVT(BN|MB|BUN)\//i.test(doc)) return TB;
+    if (new RegExp(JT, 'i').test(t) || /\/INVJTB\//i.test(doc)) return JT;
+    if (/subang|pagaden/i.test(t) || /\/INVSB(G|NG)\//i.test(doc)) return 'Subang';
+    return '';
+  }
+  function extractPass(rows, hr, c) {
+    var out = [], g = function (r, k) { return c[k] >= 0 ? str(r[c[k]]) : ''; };
+    for (var i = hr + 1; i < rows.length; i++) {
+      var r = rows[i] || [], m = g(r, 'm');
+      if (!m) continue;
+      var dv = c.date >= 0 ? r[c.date] : null, ds = null, mm;
+      if (typeof dv === 'string' && (mm = dv.trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/))) ds = mm[3] + '-' + pad(+mm[2]) + '-' + pad(+mm[1]);
+      else ds = xlDate(dv);
+      var doc = g(r, 'doc'), by = g(r, 'by'), wh = g(r, 'wh');
+      out.push({ doc: doc, tipe: g(r, 'tipe'), res: g(r, 'res').replace(/^0+/, ''), date: ds, wh: wh, dept: g(r, 'dept'), tujuan: g(r, 'tujuan'), user: g(r, 'user'), by: by,
+        field: passField(by, doc, wh), st: g(r, 'st'), m: m.toUpperCase(), d: g(r, 'd'), q: Math.abs(num(r[c.q])) || 0, gi: g(r, 'gi').replace(/\s+/g, '') });
+    }
+    return { type: 'pass', rows: out };
+  }
+
   // ---------- Data Monitoring Contract — ZEN Tools (export Excel) ----------
   function isZenRow(row) {
     var h = (row || []).map(normHead);
@@ -535,6 +568,18 @@
     if (rkFound) {
       if (!rkAll.length) throw new Error('File RKM tidak berisi baris dengan qty RKM > 0.');
       return { name: name, date: guessDate(name, fb), parts: [{ type: 'rkm', rows: rkAll }] };
+    }
+    for (var pi = 0; pi < wb0.SheetNames.length; pi++) {
+      var pr0 = sheetRows(XLSX, wb0.Sheets[wb0.SheetNames[pi]]);
+      for (var ph = 0; ph < pr0.length; ph++) {
+        var pc = passCols(pr0[ph]);
+        if (!pc) continue;
+        var wbp = XLSX.read(data, { type: 'array', sheets: [wb0.SheetNames[pi]], dense: true });
+        var pp = extractPass(sheetRows(XLSX, wbp.Sheets[wb0.SheetNames[pi]]), ph, pc);
+        if (!pp.rows.length) throw new Error('Laporan Pass Material tidak berisi baris material.');
+        var pd = pp.rows.reduce(function (a, x) { return x.date && x.date > a ? x.date : a; }, '');
+        return { name: name, date: fb || new Date().toISOString().slice(0, 10), parts: [pp], period: pd };
+      }
     }
     for (var bi = 0; bi < wb0.SheetNames.length; bi++) {
       var br0 = sheetRows(XLSX, wb0.Sheets[wb0.SheetNames[bi]]);

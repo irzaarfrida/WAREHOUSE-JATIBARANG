@@ -52,7 +52,7 @@
   };
 
   // Repo GitHub tempat data website disimpan (bisa diganti di Pengaturan)
-  var APP_VERSION = '20261226l'; // samakan dengan ?v= di index.html setiap rilis
+  var APP_VERSION = '20261231b'; // samakan dengan ?v= di index.html setiap rilis
   window.APP_VERSION = APP_VERSION;
   var DEFAULT_REPO = 'irzaarfrida/WAREHOUSE-JATIBARANG';
   var GH_BRANCH = 'main';
@@ -460,6 +460,7 @@
     k(ds.z7, 'Kontrak Zona 7', ds.z7 ? fmtDate(ds.z7.date) : '—', ds.z7 ? ds.z7.rows.length + ' kontrak · nilai & masa berlaku' : 'belum ada data');
     k(ds.rkm, 'RKM', ds.rkm ? fmtDate(ds.rkm.date) : '—', ds.rkm ? ds.rkm.rows.length + ' usulan RKM' : 'belum ada data');
     k(ds.mb25, 'Reservasi MB25', ds.mb25 ? fmtDate(ds.mb25.date) : '—', ds.mb25 ? ds.mb25.rows.length + ' item reservasi open' : 'belum ada data');
+    k(ds.pass, 'Pass Material', ds.pass ? fmtDate(ds.pass.date) : '—', ds.pass ? ds.pass.rows.length + ' baris · O/S transaksi' : 'belum ada data');
     k(ds.zen, 'ZEN Tools', ds.zen ? fmtDate(ds.zen.date) : '—', ds.zen ? ds.zen.rows.length + ' kontrak · monitoring kontrak' : 'belum ada data');
     k(ds.mb51, 'Pemakaian MB51', ds.mb51 ? 's/d ' + fmtDate(ds.mb51.max) : '—', hp.length ? 'Home: Field ' + homeName() + ' (' + hp.join('/') + ')' : '');
     var fs = canFleet() || isLihat() ? fleet().stats() : null;
@@ -1624,8 +1625,8 @@
   }
 
   // ================= Halaman: Data =================
-  var TYPE_LABEL = { stock: 'Stok — MB52 / ZMB52', oa: 'Kontrak — ME2M', mb51: 'Pemakaian — MB51', mb25: 'Reservasi — MB25', rkm: 'RKM — Rencana Kebutuhan Material', z7: 'Monitoring Kontrak — Zona 7', zen: 'Monitoring Kontrak — ZEN Tools' };
-  var TYPE_SHORT = { stock: 'stok', oa: 'kontrak ME2M', mb51: 'pemakaian MB51', mb25: 'reservasi MB25', rkm: 'RKM', z7: 'kontrak Zona 7', zen: 'kontrak ZEN Tools' };
+  var TYPE_LABEL = { stock: 'Stok — MB52 / ZMB52', oa: 'Kontrak — ME2M', mb51: 'Pemakaian — MB51', mb25: 'Reservasi — MB25', rkm: 'RKM — Rencana Kebutuhan Material', z7: 'Monitoring Kontrak — Zona 7', zen: 'Monitoring Kontrak — ZEN Tools', pass: 'Laporan Pass Material (O/S transaksi)' };
+  var TYPE_SHORT = { stock: 'stok', oa: 'kontrak ME2M', mb51: 'pemakaian MB51', mb25: 'reservasi MB25', rkm: 'RKM', z7: 'kontrak Zona 7', zen: 'kontrak ZEN Tools', pass: 'Pass Material' };
   // Owner Utama & Co-Owner boleh mengubah data; hanya Owner Utama yang mengatur token & pengguna
   function isOwner() { return !!(S.user && Vault.isEditor(S.user.role)); }
   function isMainOwner() { return !!(S.user && S.user.role === 'owner'); }
@@ -1633,8 +1634,8 @@
   // Peran Custom: Owner Utama mencentang akses yang diberikan (dasar = Viewer, lihat semua menu)
   var PERMS = [['co', 'Call Order, Riwayat Order &amp; ajukan Pass Keluar'], ['rcv', 'Receiving (register, BASTB/LHPB — edit &amp; hapus)'],
     ['up_stock', 'Upload ZMB52 / MB52 (stok)'], ['up_oa', 'Upload ME2M (kontrak) + List Kontrak Zona 7 / ZEN Tools'], ['up_mb51', 'Upload ZMB51 / MB51 (pemakaian)'],
-    ['up_lain', 'Upload lainnya (MB25, RKM, MC.9, Produksi BOE, KK WPNB)'], ['spud', 'Edit jadwal spud / target pekerjaan ABI (Monitoring RKM)']];
-  var UP_PERM = { stock: 'up_stock', oa: 'up_oa', z7: 'up_oa', zen: 'up_oa', mb51: 'up_mb51', mb25: 'up_lain', rkm: 'up_lain', tor: 'up_lain', wpnb: 'up_lain' };
+    ['up_lain', 'Upload lainnya (MB25, Pass Material, RKM, MC.9, Produksi BOE, KK WPNB)'], ['spud', 'Edit jadwal spud / target pekerjaan ABI (Monitoring RKM)']];
+  var UP_PERM = { stock: 'up_stock', oa: 'up_oa', z7: 'up_oa', zen: 'up_oa', mb51: 'up_mb51', mb25: 'up_lain', pass: 'up_lain', rkm: 'up_lain', tor: 'up_lain', wpnb: 'up_lain' };
   function hasP(k) { return !!(S.user && S.user.role === 'custom' && (S.user.perms || []).indexOf(k) >= 0); }
   function canUp(type) { return isOwner() || hasP(UP_PERM[type] || 'up_lain'); }
   function canUploadAny() { return isOwner() || ['up_stock', 'up_oa', 'up_mb51', 'up_lain'].some(hasP); }
@@ -1711,7 +1712,7 @@
   var Rop = null;
   function ropMod() {
     if (!Rop) Rop = window.RopModule({
-      S: S, esc: esc,
+      S: S, esc: esc, toast: toast,
       inCart: function (m) { var it = S.cart.items[m]; return !!(it && it.ro && it.ro.on); },
       addOrder: function (m, qty) {
         if (!S.idx || !S.idx.mats.has(m)) { toast('Material ' + m + ' belum ada di data SAP website', true); return; }
@@ -1739,6 +1740,21 @@
       refreshNav: function () { refreshRopNav(); },
       canSetBasis: function () { return isOwner() && !isLihat(); },
       canAdjust: function () { return isOwner() && !isLihat(); },
+      abiPop: function (m) { try { return S.ds && S.ds.rkm ? rkmMod().abiPop(m) : null; } catch (e) { console.warn('abiPop', e); return null; } },
+      canOs: function () { return !isLihat() && (isOwner() || hasP('co')); },
+      // O/S material manual per KIMAP (terenkripsi: data/os-manual.js) — fn(list lama) → list baru
+      saveOs: function (m, fn, msg) {
+        var who = S.user.name;
+        loading('Menyimpan O/S material ' + m + '…');
+        return passMod().atomic('data/os-manual.js', 'MW_OSM', 'O/S material manual per KIMAP (koreksi stok tersedia)', function (cur) {
+          cur = cur && cur.m ? cur : { m: {} };
+          var L = fn((cur.m[m] || []).slice(), who);
+          if (L && L.length) cur.m[m] = L; else delete cur.m[m];
+          return cur;
+        }, 'O/S material ' + m + ': ' + msg + ' (' + who + ')')
+          .then(function (cur) { S.osMan = cur; S.osVer = (S.osVer || 0) + 1; try { Store.save('osMan', cur); } catch (e) {} tgCheck(true); toast('O/S material ' + m + ' disimpan untuk semua pengguna'); return cur; })
+          .finally(function () { loading(false); });
+      },
       saveAdj: function (m, o) {
         var who = S.user.name, at = new Date().toISOString();
         loading(o ? 'Menyimpan penyesuaian ' + m + '…' : 'Menghapus penyesuaian ' + m + '…');
@@ -2096,6 +2112,7 @@
           : type === 'z7' ? nf0.format(info.rows || 0) + ' kontrak · ' + nf0.format(info.items || 0) + ' item material'
             : type === 'rkm' ? nf0.format(info.rows || 0) + ' usulan · ' + nf0.format(info.materials || 0) + ' material · tahun ' + (info.years || []).join(', ')
             : type === 'mb25' ? nf0.format(info.rows || 0) + ' item reservasi open · ' + nf0.format(info.materials || 0) + ' material'
+            : type === 'pass' ? nf0.format(info.rows || 0) + ' baris pass · ' + nf0.format(info.os || 0) + ' In Progress tanpa GI Slip'
             : type === 'zen' ? nf0.format(info.rows || 0) + ' kontrak · ' + nf0.format(info.active || 0) + ' berstatus Aktif'
           : nf0.format(info.materials || 0) + ' material · ' + fmtDate(info.min) + ' – ' + fmtDate(info.max);
       var unpub = S.pending && S.pending.files[Vault.snapPath(v.id)];
@@ -2198,7 +2215,8 @@
     var prevEnd = isoLocal(new Date(now.getFullYear(), now.getMonth(), 0));
     var prevName = BULAN[new Date(now.getFullYear(), now.getMonth() - 1, 1).getMonth()];
     function last(t) { return (S.man.versions[t] || [])[0] || null; }
-    var st = last('stock'), mb = last('mb51'), oa = last('oa'), z7 = last('z7'), zen = last('zen'), mb25 = last('mb25'), rkm = last('rkm');
+    var st = last('stock'), mb = last('mb51'), oa = last('oa'), z7 = last('z7'), zen = last('zen'), mb25 = last('mb25'), rkm = last('rkm'), pas = last('pass');
+    var twoAgo = new Date(now.getTime() - 2 * 864e5).toISOString().slice(0, 10);
     var rkmYear = now.getMonth() >= 9 ? now.getFullYear() + 1 : now.getFullYear();
     var rkmHas = !!(rkm && rkm.info && (rkm.info.years || []).map(Number).indexOf(rkmYear) >= 0);
     var weekAgo = new Date(now.getTime() - 7 * 864e5).toISOString().slice(0, 10);
@@ -2214,6 +2232,8 @@
         msg: rkmHas ? 'RKM ' + rkmYear + ' sudah diupload (' + fmtDate(rkm.date) + ')' : 'RKM ' + rkmYear + ' belum diupload' + (rkm ? ' (data terakhir: tahun ' + ((rkm.info && rkm.info.years) || []).join(', ') + ')' : '') },
       { type: 'mb25', tc: 'MB25', ok: !!(mb25 && mb25.date >= weekAgo),
         msg: mb25 && mb25.date >= weekAgo ? 'Reservasi minggu ini sudah ditarik (' + fmtDate(mb25.date) + ')' : 'Reservasi minggu ini belum ditarik' + (mb25 ? ' (terakhir ' + fmtDate(mb25.date) + ')' : '') },
+      { type: 'pass', tc: 'PASS MATERIAL', ok: !!(pas && pas.date >= twoAgo),
+        msg: pas && pas.date >= twoAgo ? 'Laporan Pass Material terbaru sudah diupload (' + fmtDate(pas.date) + ')' : pas ? 'Laporan Pass Material perlu diupdate (terakhir ' + fmtDate(pas.date) + ')' : 'Laporan Pass Material belum diupload — O/S transaksi belum dihitung' },
       { type: 'z7', tc: 'KONTRAK Z7', ok: !!z7,
         msg: z7 ? 'Data ' + fmtDate(z7.date) + ' — update lagi bila ada kontrak baru' : 'List Kontrak Zona 7 belum diupload' },
       { type: 'zen', tc: 'ZEN TOOLS', ok: !!(zen && zen.date >= monthStart),
@@ -2279,7 +2299,7 @@
     R.wpnb = wpnbReminder();
     var TR = torReminder(); R.mc9 = TR.mc; R.boe = TR.boe;
     function card(o) {
-      return '<div class="guide-card"><div class="guide-head"><span class="guide-tc mono">' + o.tc + '</span><span class="badge ' + o.freqCls + '">' + o.freq + '</span></div>' +
+      return '<div class="guide-card"' + (o.alert && o.rem && !o.rem.ok ? ' style="border:2px solid var(--bad);background:var(--bad-soft)"' : '') + '><div class="guide-head"><span class="guide-tc mono">' + o.tc + '</span><span class="badge ' + o.freqCls + '">' + o.freq + '</span></div>' +
         '<div class="guide-title">' + o.title + '</div>' +
         '<ol class="steps small">' + o.steps.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ol>' +
         '<div class="guide-name">Simpan / rename file: <b class="mono">' + o.file + '</b></div>' +
@@ -2324,11 +2344,16 @@
           'Bila hanya ada total setahun, isi kolom <b>Total RKM</b> saja (dibagi rata ke 4 quartal).',
           'Upload di kotak upload di atas — cukup 1x setahun; upload ulang bila ada revisi RKM.'],
         extra: '<div style="margin-top:8px"><a class="btn sm" href="assets/rop/template-rkm.xlsx" download>⬇ Download template RKM (.xlsx)</a></div><div class="small muted" style="margin-top:6px">Dipakai di Re-Order Point: RKM vs realisasi per quartal, sisa RKM belum diambil.</div>' }) +
+      card({ rem: R.pass, alert: true, tc: 'PASS MATERIAL', title: 'Laporan Pass Material (O/S transaksi)', freq: 'Berkala (tiap hari kerja)', freqCls: 'warn', file: 'Laporan_Pass_Material_&lt;periode&gt;',
+        steps: ['Buka <b>website Pass Keluar Barang</b> (aplikasi pass material Zona 7 — bukan menu Pass Keluar di website ini).', 'Masuk ke menu <b>Laporan / Rekap Pass Material</b>.',
+          'Periode: <b>awal bulan s/d hari ini</b> (atau sejak pass tertua yang masih <i>In Progress</i>), semua warehouse.', 'Klik <b>Export Excel</b> — file berjudul <i>LAPORAN PASS KELUAR BARANG</i> dengan kolom No. Dokumen, No. Reservasi, Status, No. Material, Qty, <b>No. GI Slip</b>.',
+          'Upload di kotak upload di atas (tidak perlu diubah / di-rename). Upload ulang <b>secara berkala</b>: file terbaru menggantikan yang lama.'],
+        extra: '<div class="small muted" style="margin-top:8px">Dipakai untuk <b>O/S transaksi</b>: baris <b>Status = In Progress</b> dengan <b>No. GI Slip kosong</b> = material sudah keluar fisik tapi belum di-GI → mengurangi stok tersedia (field mengikuti kolom <i>Dibuat Oleh</i>). Bila di MB51 sudah ada GI mvt 291 / 949 / 351 dengan No. Reservasi &amp; material yang sama, baris itu tidak dikurangi lagi. Completed / Cancelled / sudah ada GI Slip diabaikan.</div>' }) +
       card({ rem: R.mb25, tc: 'MB25', title: 'Reservasi ' + homeName(), freq: 'Setiap minggu', freqCls: 'ro', file: tag + '_MB25',
         steps: ['Masukkan T-Code <b class="mono">MB25</b>.', 'Plant: <b class="mono">W202</b>.', 'Item status: centang <b>hanya item open</b> (belum selesai diambil). Item yang dihapus / final issue otomatis diabaikan.',
           'Layout ALV memuat kolom <b>Reservation</b>, <b>Item</b>, <b>Material</b>, <b>Requirement Date</b>, <b>Requirement Quantity</b>, <b>Quantity Withdrawn</b>, <b>Base Unit of Measure</b> (opsional: Goods Recipient, Cost Center, Order).',
           'Execute → export ke Excel.'],
-        extra: '<div class="small muted" style="margin-top:8px">Dipakai di Re-Order Point: <b>stok tersedia ' + homeName() + ' = stok aktual − reservasi open</b> (Requirement Quantity − Quantity Withdrawn).</div>' }) +
+        extra: '<div class="small muted" style="margin-top:8px">Informasi reservasi open per material di Analisis Pergerakan Material — <b>tidak mengurangi stok tersedia</b> (stok tersedia hanya dikurangi material yang sudah keluar: GI MB51 &amp; O/S transaksi Laporan Pass Material) (Requirement Quantity − Quantity Withdrawn).</div>' }) +
       card({ rem: R.z7, tc: 'KONTRAK Z7', title: 'Monitoring Kontrak Zona 7', freq: 'Saat ada kontrak baru', freqCls: 'ro', file: tag + '_KONTRAK_Z7',
         steps: ['Minta file <b>List Kontrak Zona 7</b> terbaru ke PIC Zona 7 (<b>Pengawas SCM</b>): <b>Mba Elmi</b> — WhatsApp <a href="https://wa.me/6289525089846" target="_blank" rel="noopener">+62 895-2508-9846</a>.',
           'Pastikan file berisi sheet rekap kontrak (kolom <b>NO OA</b>, <b>NILAI KONTRAK</b>, <b>REALISASI</b>, <b>SISA NILAI KONTRAK</b>, <b>JANGKA WAKTU</b>, <b>AMANDEMEN</b>) dan sheet per nomor OA (Kimap, Short Text, UOM, Nett Price).',
@@ -2732,7 +2757,7 @@
         log.push('✓ ' + p.name + ' (tanggal data ' + p.date + ')\n   ' + notes.join('\n   '));
         p.parts.forEach(function (pt) {
           if (pt.changed === false) { log.push('   ↳ tidak ada perubahan stok → tidak dibuat versi baru'); return; }
-          var t = pt.type === 'me3n' ? 'oa' : pt.type === 'mb52' ? 'stock' : pt.type === 'z7' ? 'z7' : pt.type === 'zen' ? 'zen' : pt.type === 'mb25' ? 'mb25' : pt.type === 'rkm' ? 'rkm' : 'mb51';
+          var t = pt.type === 'me3n' ? 'oa' : pt.type === 'mb52' ? 'stock' : pt.type === 'z7' ? 'z7' : pt.type === 'zen' ? 'zen' : pt.type === 'mb25' ? 'mb25' : pt.type === 'pass' ? 'pass' : pt.type === 'rkm' ? 'rkm' : 'mb51';
           var x = touched[t] || (touched[t] = { date: p.date, files: [] });
           if (p.date > x.date) x.date = p.date;
           if (x.files.indexOf(p.name) < 0) x.files.push(p.name);
@@ -3055,7 +3080,7 @@
     return data;
   }
   async function loadData() {
-    var ds = { stock: null, oa: null, mb51: null, mb25: null, rkm: null, z7: null, zen: null };
+    var ds = { stock: null, oa: null, mb51: null, mb25: null, rkm: null, z7: null, zen: null, pass: null };
     for (var i = 0; i < Vault.TYPES.length; i++) {
       var type = Vault.TYPES[i], v = Vault.activeVersion(S.man, type);
       if (!v) continue;
@@ -3102,6 +3127,12 @@
       if (ro) { S.ropOff = ro; Store.save('ropOff', ro); }
     } catch (e) { /* belum ada material nonaktif */ }
     S.ropOffVer = (S.ropOffVer || 0) + 1;
+    try { S.osMan = Store.load('osMan') || null; } catch (e) { S.osMan = null; }
+    try {
+      var om = await passMod().readJSON('data/os-manual.js');
+      if (om) { S.osMan = om; Store.save('osMan', om); }
+    } catch (e) { /* belum ada catatan O/S manual */ }
+    S.osVer = (S.osVer || 0) + 1;
     try { S.m2m = Store.load('m2m') || {}; } catch (e) { S.m2m = {}; }
     rebuild();
   }
@@ -3264,7 +3295,7 @@
   async function startApp() {
     await unlockShared();
     if (canWarehouse()) await loadData();
-    else { S.ds = { stock: null, oa: null, mb51: null, mb25: null, rkm: null, z7: null, zen: null }; S.idx = null; }
+    else { S.ds = { stock: null, oa: null, mb51: null, mb25: null, rkm: null, z7: null, zen: null, pass: null }; S.idx = null; }
     loading(false);
     render();
     if (canFleet() || isLihat()) fleet().preload().then(function () { if (S.user) renderSide(); });
@@ -3766,6 +3797,24 @@
     var dz = $('#dropzone');
     if (dz && !e.relatedTarget) dz.classList.remove('drag');
   });
+  // popup rincian (stok tersedia / alokasi ABI) — mengambang di atas tabel supaya tidak terpotong scroll tabel
+  (function () {
+    var fp = null, cur = null;
+    function hide() { if (fp) fp.style.display = 'none'; cur = null; }
+    document.addEventListener('mouseover', function (e) {
+      var h = e.target.closest && e.target.closest('.os-hov, .abi-hov');
+      if (!h) { if (cur) hide(); return; }
+      if (h === cur) return;
+      var src = h.querySelector('.os-tip, .abi-pop'); if (!src) return;
+      if (!fp) { fp = document.createElement('div'); fp.id = 'floatPop'; document.body.appendChild(fp); }
+      cur = h; fp.innerHTML = src.innerHTML; fp.style.width = h.classList.contains('abi-hov') ? '420px' : '340px'; fp.style.display = 'block';
+      var r = h.getBoundingClientRect(), w = fp.offsetWidth, ht = fp.offsetHeight;
+      var x = Math.min(Math.max(8, r.left), window.innerWidth - w - 8), y = r.bottom + 6;
+      if (y + ht > window.innerHeight - 8) y = Math.max(8, r.top - ht - 6);
+      fp.style.left = x + 'px'; fp.style.top = y + 'px';
+    });
+    window.addEventListener('scroll', hide, true);
+  })();
   document.addEventListener('submit', function (e) {
     if (e.target.id === 'setupForm') { e.preventDefault(); setupOwner(); return; }
     if (e.target.id === 'loginForm') { e.preventDefault(); doLogin(); }
